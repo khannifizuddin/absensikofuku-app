@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
 
+import '../../main.dart';
 import '../../services/admin_service.dart';
-import '../../widgets/admin_drawer.dart';
 import '../../widgets/admin_bottom_nav.dart';
-import 'admin_karyawan_screen.dart';
+import '../../widgets/admin_drawer.dart';
+import 'admin_absensi_screen.dart';
 import 'admin_izin_screen.dart';
+import 'admin_karyawan_screen.dart';
 import 'admin_lokasi_screen.dart';
 
 class AdminDashboardScreen extends StatefulWidget {
@@ -19,6 +21,8 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
   String? _errorMessage;
   Map<String, dynamic> _stats = {};
   List<dynamic> _recentAbsensi = [];
+  String _selectedPeriod = 'Bulan Ini';
+  bool _showAllMenus = false;
 
   @override
   void initState() {
@@ -36,12 +40,18 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
       final statsRes = await AdminService.getDashboardStats();
       final absensiRes = await AdminService.getAbsensiTerbaru();
 
+      if (!mounted) return;
       setState(() {
-        _stats = statsRes['data'] ?? {};
+        _stats = statsRes['data'] is Map<String, dynamic>
+            ? statsRes['data'] as Map<String, dynamic>
+            : statsRes['data'] is Map
+            ? Map<String, dynamic>.from(statsRes['data'] as Map)
+            : <String, dynamic>{};
         _recentAbsensi = absensiRes;
         _isLoading = false;
       });
     } catch (e) {
+      if (!mounted) return;
       setState(() {
         _errorMessage = e.toString();
         _isLoading = false;
@@ -49,87 +59,285 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
     }
   }
 
+  int _toInt(dynamic value) {
+    if (value == null) return 0;
+    if (value is int) return value;
+    if (value is num) return value.toInt();
+    return int.tryParse(value.toString().replaceAll(RegExp(r'[^0-9-]'), '')) ??
+        0;
+  }
+
+  bool _isTerlambatItem(Map<String, dynamic> item) {
+    final statusRaw = (item['status_kehadiran'] ?? item['status'] ?? '')
+        .toString()
+        .toLowerCase()
+        .trim();
+    return statusRaw.contains('telat') ||
+        statusRaw.contains('terlambat') ||
+        statusRaw.contains('late');
+  }
+
+  bool _isHadirOrTerlambatItem(Map<String, dynamic> item) {
+    final statusRaw = (item['status_kehadiran'] ?? item['status'] ?? '')
+        .toString()
+        .toLowerCase()
+        .trim();
+    final jamMasuk = (item['jam_masuk'] ?? item['check_in'] ?? '')
+        .toString()
+        .trim();
+    final hasJamMasuk = jamMasuk.isNotEmpty && jamMasuk.toLowerCase() != 'null';
+
+    final isLeaveOrAbsent =
+        statusRaw.contains('izin') ||
+        statusRaw.contains('sakit') ||
+        statusRaw.contains('cuti') ||
+        statusRaw.contains('tanpa') ||
+        statusRaw.contains('belum') ||
+        statusRaw.contains('alpha') ||
+        statusRaw.contains('mangkir') ||
+        statusRaw.contains('tidak');
+
+    return !isLeaveOrAbsent &&
+        (statusRaw.contains('hadir') || _isTerlambatItem(item) || hasJamMasuk);
+  }
+
+  String _itemIdentityKey(Map<String, dynamic> item) {
+    final uid =
+        (item['pengguna_id'] ??
+                item['user_id'] ??
+                item['pengguna']?['user_id'] ??
+                item['pengguna']?['id'] ??
+                item['user']?['user_id'] ??
+                item['user']?['id'] ??
+                item['profil']?['nama_lengkap'] ??
+                item['nama_lengkap'] ??
+                item['nama'] ??
+                '')
+            .toString()
+            .trim()
+            .toLowerCase();
+    return uid;
+  }
+
+  int _countUniqueByCondition(
+    List<dynamic> source,
+    bool Function(Map<String, dynamic>) predicate,
+  ) {
+    final seen = <String>{};
+    int count = 0;
+
+    for (final raw in source) {
+      if (raw is! Map) continue;
+      final item = Map<String, dynamic>.from(raw);
+      if (!predicate(item)) continue;
+
+      final key = _itemIdentityKey(item);
+      if (key.isNotEmpty) {
+        if (!seen.add(key)) continue;
+      }
+      count++;
+    }
+
+    return count;
+  }
+
+  int _getHadirTermasukTerlambat() {
+    final hadirFromStats = _toInt(
+      _stats['hadir_hari_ini'] ?? _stats['hadir'] ?? 0,
+    );
+    final telatFromStats = _toInt(_stats['terlambat'] ?? 0);
+    final statsCombined = hadirFromStats + telatFromStats;
+
+    final listCombined = _countUniqueByCondition(
+      _recentAbsensi,
+      _isHadirOrTerlambatItem,
+    );
+
+    if (statsCombined > 0 && listCombined > 0) {
+      return statsCombined > listCombined ? statsCombined : listCombined;
+    }
+    return statsCombined > 0 ? statsCombined : listCombined;
+  }
+
+  int _getTerlambatCount() {
+    final telatFromStats = _toInt(_stats['terlambat'] ?? 0);
+    final telatFromList = _countUniqueByCondition(
+      _recentAbsensi,
+      _isTerlambatItem,
+    );
+    return telatFromStats > 0 ? telatFromStats : telatFromList;
+  }
+
+  String _formatRibuan(int number) {
+    final str = number.abs().toString();
+    final buffer = StringBuffer();
+    for (int i = 0; i < str.length; i++) {
+      if (i > 0 && (str.length - i) % 3 == 0) {
+        buffer.write('.');
+      }
+      buffer.write(str[i]);
+    }
+    return number < 0 ? '-${buffer.toString()}' : buffer.toString();
+  }
+
+  String _greetingText() {
+    final hour = DateTime.now().hour;
+    if (hour < 12) return 'Good Morning, Admin!';
+    if (hour < 17) return 'Good Afternoon, Admin!';
+    return 'Good Evening, Admin!';
+  }
+
+  String _formattedTodayDate() {
+    const days = [
+      'Monday',
+      'Tuesday',
+      'Wednesday',
+      'Thursday',
+      'Friday',
+      'Saturday',
+      'Sunday',
+    ];
+    const months = [
+      'January',
+      'February',
+      'March',
+      'April',
+      'May',
+      'June',
+      'July',
+      'August',
+      'September',
+      'October',
+      'November',
+      'December',
+    ];
+    final now = DateTime.now();
+    final dayName = days[(now.weekday - 1).clamp(0, 6)];
+    final monthName = months[(now.month - 1).clamp(0, 11)];
+    return '$dayName, ${now.day} $monthName ${now.year}';
+  }
+
+  String _initialsFromName(String name) {
+    final parts = name
+        .trim()
+        .split(RegExp(r'\s+'))
+        .where((p) => p.isNotEmpty)
+        .toList();
+    if (parts.isEmpty) return 'KR';
+    if (parts.length == 1) {
+      return parts[0].substring(0, parts[0].length >= 2 ? 2 : 1).toUpperCase();
+    }
+    return '${parts[0][0]}${parts[1][0]}'.toUpperCase();
+  }
+
+  void _openAbsensiHariIni({String status = 'Hadir'}) {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => AdminAbsensiScreen(
+          initialStatus: status,
+          initialDate: DateTime.now(),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    final isDark = AbsensiApp.isDark(context);
+    final pageBg = isDark ? const Color(0xFF0B1120) : const Color(0xFFF4F7FC);
+    final cardBg = isDark ? const Color(0xFF1E293B) : Colors.white;
+    final borderColor = isDark
+        ? const Color(0xFF334155)
+        : const Color(0xFFE2E8F0);
+    final textPrimary = isDark
+        ? const Color(0xFFF8FAFC)
+        : const Color(0xFF0F172A);
+    final textSecondary = isDark
+        ? const Color(0xFF94A3B8)
+        : const Color(0xFF475569);
+    final accentBlue = isDark
+        ? const Color(0xFF60A5FA)
+        : const Color(0xFF1565D8);
+
     return Scaffold(
-      backgroundColor: const Color(0xFFF5F8FF),
+      backgroundColor: pageBg,
       drawer: const AdminDrawer(currentRoute: 'dashboard'),
       body: _isLoading
           ? const Center(child: CircularProgressIndicator())
           : _errorMessage != null
-          ? _buildErrorView()
+          ? _buildErrorView(isDark: isDark, textSecondary: textSecondary)
           : RefreshIndicator(
               onRefresh: _loadDashboardData,
               child: SingleChildScrollView(
                 physics: const AlwaysScrollableScrollPhysics(),
-                padding: const EdgeInsets.only(bottom: 32),
+                padding: const EdgeInsets.only(bottom: 96),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    _buildTopHeaderAndBanner(context),
+                    _buildTopHeroSection(context, isDark: isDark),
                     Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 16),
+                      padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          const SizedBox(height: 20),
-                          Row(
-                            children: [
-                              Container(
-                                width: 4.5,
-                                height: 18,
-                                decoration: BoxDecoration(
-                                  color: const Color(0xFF1E64E8),
-                                  borderRadius: BorderRadius.circular(4),
-                                ),
-                              ),
-                              const SizedBox(width: 8),
-                              const Text(
-                                'Ringkasan Hari Ini',
-                                style: TextStyle(
-                                  fontSize: 16.5,
-                                  fontWeight: FontWeight.bold,
-                                  color: Color(0xFF0F172A),
-                                ),
-                              ),
-                            ],
+                          _buildSummaryMetricsGrid(
+                            isDark: isDark,
+                            cardBg: cardBg,
+                            borderColor: borderColor,
+                            textPrimary: textPrimary,
+                            textSecondary: textSecondary,
+                          ),
+                          const SizedBox(height: 16),
+                          _buildAttendanceOverviewCard(
+                            isDark: isDark,
+                            cardBg: cardBg,
+                            borderColor: borderColor,
+                            textPrimary: textPrimary,
+                            textSecondary: textSecondary,
+                            accentBlue: accentBlue,
+                          ),
+                          const SizedBox(height: 22),
+                          _buildSectionHeader(
+                            title: 'Menu Utama',
+                            actionLabel: _showAllMenus
+                                ? 'Ringkas ^'
+                                : 'Lihat Semua >',
+                            accentBlue: accentBlue,
+                            textPrimary: textPrimary,
+                            onActionTap: () =>
+                                setState(() => _showAllMenus = !_showAllMenus),
                           ),
                           const SizedBox(height: 12),
-                          _buildStatsGrid(),
-                          const SizedBox(height: 24),
-                          const Text(
-                            'Aksi Cepat',
-                            style: TextStyle(
-                              fontSize: 16,
-                              fontWeight: FontWeight.bold,
-                              color: Color(0xFF1E293B),
+                          _buildMainMenuGrid(
+                            isDark: isDark,
+                            cardBg: cardBg,
+                            borderColor: borderColor,
+                            textPrimary: textPrimary,
+                            accentBlue: accentBlue,
+                          ),
+                          const SizedBox(height: 22),
+                          _buildSectionHeader(
+                            title: 'Aktivitas Terbaru',
+                            actionLabel: 'Lihat Semua >',
+                            accentBlue: accentBlue,
+                            textPrimary: textPrimary,
+                            onActionTap: () => Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (_) => const AdminIzinScreen(),
+                              ),
                             ),
                           ),
                           const SizedBox(height: 12),
-                          _buildQuickActions(),
-                          const SizedBox(height: 24),
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                            children: [
-                              const Text(
-                                'Absensi Terbaru Hari Ini',
-                                style: TextStyle(
-                                  fontSize: 16,
-                                  fontWeight: FontWeight.bold,
-                                  color: Color(0xFF1E293B),
-                                ),
-                              ),
-                              Text(
-                                '${_recentAbsensi.length} data',
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  color: Colors.grey[600],
-                                ),
-                              ),
-                            ],
+                          _buildRecentActivityList(
+                            isDark: isDark,
+                            cardBg: cardBg,
+                            borderColor: borderColor,
+                            textPrimary: textPrimary,
+                            textSecondary: textSecondary,
+                            accentBlue: accentBlue,
                           ),
-                          const SizedBox(height: 12),
-                          _buildRecentAbsensiList(),
                         ],
                       ),
                     ),
@@ -143,185 +351,273 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
     );
   }
 
-  Widget _buildTopHeaderAndBanner(BuildContext context) {
-    final topPadding = MediaQuery.of(context).padding.top;
+  Widget _buildTopHeroSection(BuildContext context, {required bool isDark}) {
+    final topPad = MediaQuery.of(context).padding.top;
+    final pendingBadge = _toInt(
+      _stats['notifikasi_count'] ?? _stats['izin_pending'] ?? 13,
+    );
 
-    return Stack(
-      children: [
-        Container(
-          height: topPadding + 175,
-          width: double.infinity,
-          decoration: const BoxDecoration(
-            gradient: LinearGradient(
-              colors: [
-                Color(0xFF0D47D1),
-                Color(0xFF2575FC),
-                Color(0xFF6BA6FF),
-                Color(0xFFF5F8FF),
-              ],
-              stops: [0.0, 0.45, 0.82, 1.0],
-              begin: Alignment.topLeft,
-              end: Alignment.bottomCenter,
-            ),
-          ),
-          child: CustomPaint(painter: _HeaderWavePainter()),
+    return Container(
+      width: double.infinity,
+      padding: EdgeInsets.fromLTRB(16, topPad + 12, 16, 20),
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          colors: isDark
+              ? const [Color(0xFF0A2558), Color(0xFF15459E), Color(0xFF0F172A)]
+              : const [Color(0xFF0E47C8), Color(0xFF1D64EC), Color(0xFF3B82F6)],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
         ),
-        Padding(
-          padding: EdgeInsets.fromLTRB(16, topPadding + 8, 16, 0),
-          child: Column(
+        borderRadius: const BorderRadius.vertical(bottom: Radius.circular(24)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
             children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Builder(
-                    builder: (scaffoldCtx) => IconButton(
-                      onPressed: () => Scaffold.of(scaffoldCtx).openDrawer(),
-                      icon: const Icon(
-                        Icons.more_vert_rounded,
-                        color: Colors.white,
-                        size: 26,
-                      ),
-                      tooltip: 'Menu',
+              Builder(
+                builder: (ctx) => InkWell(
+                  onTap: () => Scaffold.of(ctx).openDrawer(),
+                  borderRadius: BorderRadius.circular(10),
+                  child: Container(
+                    padding: const EdgeInsets.all(7),
+                    decoration: BoxDecoration(
+                      color: Colors.white.withValues(alpha: 0.16),
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: const Icon(
+                      Icons.widgets_rounded,
+                      color: Colors.white,
+                      size: 20,
                     ),
                   ),
-                  Stack(
-                    clipBehavior: Clip.none,
-                    children: [
-                      IconButton(
-                        onPressed: _loadDashboardData,
-                        icon: const Icon(
-                          Icons.notifications_rounded,
-                          color: Colors.white,
-                          size: 26,
-                        ),
-                        tooltip: 'Notifikasi & Refresh',
-                      ),
-                      Positioned(
-                        right: 11,
-                        top: 10,
-                        child: Container(
-                          width: 9,
-                          height: 9,
-                          decoration: BoxDecoration(
-                            color: const Color(0xFFEF4444),
-                            shape: BoxShape.circle,
-                            border: Border.all(
-                              color: const Color(0xFF1D63D8),
-                              width: 1.5,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
+                ),
               ),
-              const SizedBox(height: 10),
-              Container(
-                width: double.infinity,
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(22),
-                  gradient: const LinearGradient(
-                    colors: [
-                      Color(0xFF114BC5),
-                      Color(0xFF1E68EA),
-                      Color(0xFF428BFF),
-                    ],
-                    begin: Alignment.centerLeft,
-                    end: Alignment.centerRight,
-                  ),
-                  boxShadow: [
-                    BoxShadow(
-                      color: const Color(0xFF1557D0).withValues(alpha: 0.25),
-                      blurRadius: 18,
-                      offset: const Offset(0, 8),
+              const SizedBox(width: 10),
+              const Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'TAMS',
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontSize: 18,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: 0.5,
+                        height: 1.05,
+                      ),
+                    ),
+                    Text(
+                      'Attendance Management System',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: Colors.white70,
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.w500,
+                      ),
                     ),
                   ],
                 ),
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(22),
-                  child: Stack(
-                    children: [
-                      Positioned.fill(
-                        child: CustomPaint(painter: _BannerWavePainter()),
+              ),
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 5,
+                ),
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.16),
+                  borderRadius: BorderRadius.circular(20),
+                  border: Border.all(
+                    color: Colors.white.withValues(alpha: 0.25),
+                  ),
+                ),
+                child: const Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      'Administrator',
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w600,
                       ),
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(20, 22, 16, 22),
-                        child: Row(
-                          children: [
-                            const Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    'Selamat Datang,\nAdministrator',
-                                    style: TextStyle(
-                                      color: Colors.white,
-                                      fontSize: 21,
-                                      fontWeight: FontWeight.w800,
-                                      height: 1.2,
-                                      letterSpacing: -0.3,
-                                    ),
-                                  ),
-                                  SizedBox(height: 10),
-                                  Text(
-                                    'Pantau kehadiran karyawan, kelola pengajuan izin, dan atur titik koordinat absensi.',
-                                    style: TextStyle(
-                                      color: Colors.white,
-                                      fontSize: 12,
-                                      height: 1.4,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                            const SizedBox(width: 12),
-                            Transform.rotate(
-                              angle: -0.1,
-                              child: Container(
-                                width: 68,
-                                height: 68,
-                                decoration: BoxDecoration(
-                                  borderRadius: BorderRadius.circular(18),
-                                  gradient: LinearGradient(
-                                    colors: [
-                                      Colors.white.withValues(alpha: 0.35),
-                                      Colors.white.withValues(alpha: 0.12),
-                                    ],
-                                    begin: Alignment.topLeft,
-                                    end: Alignment.bottomRight,
-                                  ),
-                                  border: Border.all(
-                                    color: Colors.white.withValues(alpha: 0.45),
-                                    width: 1.4,
-                                  ),
-                                ),
-                                child: const Icon(
-                                  Icons.people_alt_rounded,
-                                  color: Colors.white,
-                                  size: 36,
-                                ),
-                              ),
-                            ),
-                          ],
+                    ),
+                    SizedBox(width: 3),
+                    Icon(
+                      Icons.keyboard_arrow_down_rounded,
+                      color: Colors.white,
+                      size: 16,
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  IconButton(
+                    onPressed: _loadDashboardData,
+                    constraints: const BoxConstraints(),
+                    padding: const EdgeInsets.all(6),
+                    icon: const Icon(
+                      Icons.notifications_none_rounded,
+                      color: Colors.white,
+                      size: 24,
+                    ),
+                  ),
+                  if (pendingBadge > 0)
+                    Positioned(
+                      right: 2,
+                      top: 1,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 5,
+                          vertical: 1.5,
+                        ),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFEF4444),
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: Text(
+                          '$pendingBadge',
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 9.5,
+                            fontWeight: FontWeight.w700,
+                          ),
                         ),
                       ),
-                    ],
-                  ),
+                    ),
+                ],
+              ),
+            ],
+          ),
+          const SizedBox(height: 18),
+          Text(
+            _greetingText(),
+            style: const TextStyle(
+              color: Colors.white,
+              fontSize: 22,
+              fontWeight: FontWeight.w800,
+              letterSpacing: -0.3,
+            ),
+          ),
+          const SizedBox(height: 6),
+          Row(
+            children: [
+              const Icon(
+                Icons.calendar_today_rounded,
+                color: Colors.white70,
+                size: 13.5,
+              ),
+              const SizedBox(width: 6),
+              Text(
+                _formattedTodayDate(),
+                style: const TextStyle(
+                  color: Colors.white70,
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w500,
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildSummaryMetricsGrid({
+    required bool isDark,
+    required Color cardBg,
+    required Color borderColor,
+    required Color textPrimary,
+    required Color textSecondary,
+  }) {
+    final totalKaryawan = _toInt(
+      _stats['total_karyawan'] ?? _stats['total_user'] ?? 0,
+    );
+    final hadirHariIni = _getHadirTermasukTerlambat();
+    final terlambat = _getTerlambatCount();
+    final belumHadir = _stats['belum_hadir'] != null
+        ? _toInt(_stats['belum_hadir'])
+        : (totalKaryawan > hadirHariIni ? totalKaryawan - hadirHariIni : 0);
+
+    Widget metricCard({
+      required int count,
+      required String label,
+      required IconData icon,
+      required Color iconColor,
+      required Color numberColor,
+      required Color tintBg,
+      required Color borderTint,
+      required Color badgeBg,
+      VoidCallback? onTap,
+    }) {
+      return InkWell(
+        borderRadius: BorderRadius.circular(18),
+        onTap: onTap,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+          decoration: BoxDecoration(
+            color: isDark ? cardBg : tintBg,
+            borderRadius: BorderRadius.circular(18),
+            border: Border.all(color: isDark ? borderColor : borderTint),
+          ),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              Container(
+                width: 44,
+                height: 44,
+                decoration: BoxDecoration(
+                  color: badgeBg,
+                  shape: BoxShape.circle,
+                ),
+                child: Icon(icon, color: iconColor, size: 22),
+              ),
+              const SizedBox(width: 9),
+              Expanded(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Text(
+                      _formatRibuan(count),
+                      maxLines: 1,
+                      softWrap: false,
+                      overflow: TextOverflow.visible,
+                      style: TextStyle(
+                        fontSize: 23,
+                        fontWeight: FontWeight.w800,
+                        color: isDark ? textPrimary : numberColor,
+                        height: 1.08,
+                        letterSpacing: -0.4,
+                      ),
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      label,
+                      maxLines: 1,
+                      softWrap: true,
+                      overflow: TextOverflow.clip,
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w600,
+                        color: textSecondary,
+                        height: 1.15,
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ],
           ),
         ),
-      ],
-    );
-  }
-
-  Widget _buildStatsGrid() {
-    final totalKaryawan = _stats['total_karyawan'] ?? 0;
-    final hadirHariIni = _stats['hadir_hari_ini'] ?? 0;
-    final terlambat = _stats['terlambat'] ?? 0;
-    final izinPending = _stats['izin_pending'] ?? 0;
+      );
+    }
 
     return GridView.count(
       crossAxisCount: 2,
@@ -329,237 +625,111 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
       physics: const NeverScrollableScrollPhysics(),
       crossAxisSpacing: 12,
       mainAxisSpacing: 12,
-      childAspectRatio: 1.55,
+      mainAxisExtent: 82,
       children: [
-        _statCard(
-          'Total Karyawan',
-          totalKaryawan.toString(),
-          Icons.people_rounded,
-          const Color(0xFF1E64E8),
+        metricCard(
+          count: totalKaryawan,
+          label: 'Total Karyawan',
+          icon: Icons.people_alt_rounded,
+          iconColor: isDark ? const Color(0xFF60A5FA) : const Color(0xFF1565D8),
+          numberColor: const Color(0xFF0F2B6B),
+          tintBg: const Color(0xFFEEF4FF),
+          borderTint: const Color(0xFFDCE8FF),
+          badgeBg: isDark ? const Color(0xFF172554) : const Color(0xFFDCE8FF),
+          onTap: () => Navigator.push(
+            context,
+            MaterialPageRoute(builder: (_) => const AdminKaryawanScreen()),
+          ),
         ),
-        _statCard(
-          'Hadir Hari Ini',
-          hadirHariIni.toString(),
-          Icons.check_circle_rounded,
-          const Color(0xFF16A34A),
+        metricCard(
+          count: hadirHariIni,
+          label: 'Hadir Hari Ini',
+          icon: Icons.check_circle_rounded,
+          iconColor: isDark ? const Color(0xFF4ADE80) : const Color(0xFF16A34A),
+          numberColor: const Color(0xFF15803D),
+          tintBg: const Color(0xFFECFDF3),
+          borderTint: const Color(0xFFD1FAE5),
+          badgeBg: isDark ? const Color(0xFF14532D) : const Color(0xFFD1FAE5),
+          onTap: () => _openAbsensiHariIni(status: 'Hadir'),
         ),
-        _statCard(
-          'Terlambat',
-          terlambat.toString(),
-          Icons.timer_rounded,
-          const Color(0xFFD97706),
+        metricCard(
+          count: terlambat,
+          label: 'Terlambat',
+          icon: Icons.access_time_filled_rounded,
+          iconColor: isDark ? const Color(0xFFFBBF24) : const Color(0xFFEA580C),
+          numberColor: const Color(0xFFEA580C),
+          tintBg: const Color(0xFFFFF7ED),
+          borderTint: const Color(0xFFFFEDD5),
+          badgeBg: isDark ? const Color(0xFF451A03) : const Color(0xFFFFEDD5),
+          onTap: () => _openAbsensiHariIni(status: 'Terlambat'),
         ),
-        _statCard(
-          'Izin Pending',
-          izinPending.toString(),
-          Icons.assignment_late_rounded,
-          const Color(0xFFDC2626),
+        metricCard(
+          count: belumHadir,
+          label: 'Belum Hadir',
+          icon: Icons.person_remove_rounded,
+          iconColor: isDark ? const Color(0xFFF87171) : const Color(0xFFDC2626),
+          numberColor: const Color(0xFFDC2626),
+          tintBg: const Color(0xFFFEF2F2),
+          borderTint: const Color(0xFFFEE2E2),
+          badgeBg: isDark ? const Color(0xFF450A0A) : const Color(0xFFFEE2E2),
+          onTap: () => _openAbsensiHariIni(status: 'Tidak Hadir'),
         ),
       ],
     );
   }
 
-  Widget _statCard(String title, String value, IconData icon, Color color) {
+  Widget _buildAttendanceOverviewCard({
+    required bool isDark,
+    required Color cardBg,
+    required Color borderColor,
+    required Color textPrimary,
+    required Color textSecondary,
+    required Color accentBlue,
+  }) {
+    final totalKaryawan = _toInt(
+      _stats['total_karyawan'] ?? _stats['total_user'] ?? 0,
+    );
+    final hadirHariIni = _getHadirTermasukTerlambat();
+    final workDays = _toInt(_stats['hari_kerja'] ?? 21);
+
+    double pct = 0;
+    if (totalKaryawan > 0) {
+      pct = ((hadirHariIni / totalKaryawan) * 100).clamp(0.0, 100.0);
+    } else {
+      final rawPct =
+          _stats['persentase_kehadiran'] ?? _stats['attendance_rate'];
+      if (rawPct != null) {
+        pct = (double.tryParse(rawPct.toString().replaceAll('%', '')) ?? 0)
+            .clamp(0.0, 100.0);
+      }
+    }
+    final clampedProgress = (pct / 100).clamp(0.0, 1.0);
+
     return Container(
-      padding: const EdgeInsets.all(14),
+      width: double.infinity,
+      padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.03),
-            blurRadius: 10,
-            offset: const Offset(0, 4),
-          ),
-        ],
+        color: cardBg,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: borderColor),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text(
-                title,
-                style: const TextStyle(
-                  fontSize: 12.5,
-                  fontWeight: FontWeight.w600,
-                  color: Color(0xFF64748B),
-                ),
-              ),
-              Icon(icon, color: color, size: 20),
-            ],
-          ),
-          Text(
-            value,
-            style: TextStyle(
-              fontSize: 22,
-              fontWeight: FontWeight.bold,
-              color: color,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildQuickActions() {
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-      children: [
-        _quickActionBtn(
-          context,
-          icon: Icons.fact_check_rounded,
-          color: const Color(0xFF16A34A),
-          label: 'Approval Izin',
-          page: const AdminIzinScreen(),
-        ),
-        _quickActionBtn(
-          context,
-          icon: Icons.people_alt_rounded,
-          color: const Color(0xFF1565D8),
-          label: 'Karyawan',
-          page: const AdminKaryawanScreen(),
-        ),
-        _quickActionBtn(
-          context,
-          icon: Icons.location_on_rounded,
-          color: const Color(0xFFEA580C),
-          label: 'Lokasi',
-          page: const AdminLokasiScreen(),
-        ),
-      ],
-    );
-  }
-
-  Widget _quickActionBtn(
-    BuildContext context, {
-    required IconData icon,
-    required Color color,
-    required String label,
-    required Widget page,
-  }) {
-    return Expanded(
-      child: GestureDetector(
-        onTap: () =>
-            Navigator.push(context, MaterialPageRoute(builder: (_) => page)),
-        child: Container(
-          margin: const EdgeInsets.symmetric(horizontal: 4),
-          padding: const EdgeInsets.symmetric(vertical: 14),
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(16),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: 0.03),
-                blurRadius: 10,
-                offset: const Offset(0, 4),
-              ),
-            ],
-          ),
-          child: Column(
-            children: [
-              CircleAvatar(
-                radius: 20,
-                backgroundColor: color.withValues(alpha: 0.12),
-                child: Icon(icon, color: color, size: 20),
-              ),
-              const SizedBox(height: 8),
-              Text(
-                label,
-                style: const TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
-                  color: Color(0xFF1E293B),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildRecentAbsensiList() {
-    if (_recentAbsensi.isEmpty) {
-      return Container(
-        width: double.infinity,
-        padding: const EdgeInsets.all(24),
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(16),
-        ),
-        child: Column(
-          children: [
-            Icon(Icons.history_rounded, size: 40, color: Colors.grey[400]),
-            const SizedBox(height: 8),
-            Text(
-              'Belum ada data absensi hari ini.',
-              style: TextStyle(color: Colors.grey[600], fontSize: 13),
-            ),
-          ],
-        ),
-      );
-    }
-
-    return ListView.separated(
-      shrinkWrap: true,
-      physics: const NeverScrollableScrollPhysics(),
-      itemCount: _recentAbsensi.length,
-      separatorBuilder: (_, __) => const SizedBox(height: 8),
-      itemBuilder: (context, index) {
-        final item = _recentAbsensi[index];
-        final nama = item['user']?['name'] ?? item['nama'] ?? 'Karyawan';
-        final jamMasuk = item['jam_masuk'] ?? '-';
-        final status = item['status'] ?? 'hadir';
-
-        return Container(
-          padding: const EdgeInsets.all(14),
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(14),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: 0.02),
-                blurRadius: 8,
-                offset: const Offset(0, 2),
-              ),
-            ],
-          ),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
               Row(
                 children: [
-                  CircleAvatar(
-                    backgroundColor: const Color(0xFFEFF6FF),
-                    child: Text(
-                      nama.isNotEmpty ? nama[0].toUpperCase() : 'K',
-                      style: const TextStyle(
-                        color: Color(0xFF1565D8),
-                        fontWeight: FontWeight.bold,
-                      ),
+                  Icon(Icons.trending_up_rounded, color: accentBlue, size: 20),
+                  const SizedBox(width: 8),
+                  Text(
+                    'Attendance Overview',
+                    style: TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w700,
+                      color: textPrimary,
                     ),
-                  ),
-                  const SizedBox(width: 12),
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        nama,
-                        style: const TextStyle(
-                          fontWeight: FontWeight.bold,
-                          fontSize: 14,
-                          color: Color(0xFF1E293B),
-                        ),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        'Jam Masuk: $jamMasuk',
-                        style: TextStyle(fontSize: 12, color: Colors.grey[600]),
-                      ),
-                    ],
                   ),
                 ],
               ),
@@ -569,20 +739,399 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                   vertical: 4,
                 ),
                 decoration: BoxDecoration(
-                  color: status.toLowerCase() == 'hadir'
-                      ? const Color(0xFFDCFCE7)
-                      : const Color(0xFFFEF9C3),
-                  borderRadius: BorderRadius.circular(20),
+                  color: isDark
+                      ? const Color(0xFF0F172A)
+                      : const Color(0xFFF8FAFC),
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: borderColor),
                 ),
-                child: Text(
-                  status.toUpperCase(),
+                child: DropdownButtonHideUnderline(
+                  child: DropdownButton<String>(
+                    value: _selectedPeriod,
+                    isDense: true,
+                    dropdownColor: cardBg,
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: textPrimary,
+                    ),
+                    items: const [
+                      DropdownMenuItem(
+                        value: 'Bulan Ini',
+                        child: Text('Bulan Ini'),
+                      ),
+                      DropdownMenuItem(
+                        value: 'Minggu Ini',
+                        child: Text('Minggu Ini'),
+                      ),
+                      DropdownMenuItem(
+                        value: 'Hari Ini',
+                        child: Text('Hari Ini'),
+                      ),
+                    ],
+                    onChanged: (val) {
+                      if (val != null) {
+                        setState(() => _selectedPeriod = val);
+                      }
+                    },
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              Text(
+                '${pct.toStringAsFixed(1)}%',
+                style: TextStyle(
+                  fontSize: 26,
+                  fontWeight: FontWeight.w800,
+                  color: textPrimary,
+                ),
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(8),
+                  child: LinearProgressIndicator(
+                    value: clampedProgress,
+                    minHeight: 10,
+                    backgroundColor: isDark
+                        ? const Color(0xFF334155)
+                        : const Color(0xFFE2E8F0),
+                    valueColor: AlwaysStoppedAnimation<Color>(accentBlue),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Text(
+            'Rata-rata ${_formatRibuan(hadirHariIni)} dari ${_formatRibuan(totalKaryawan)} karyawan, $workDays hari kerja',
+            style: TextStyle(fontSize: 12, color: textSecondary),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildSectionHeader({
+    required String title,
+    required String actionLabel,
+    required Color accentBlue,
+    required Color textPrimary,
+    required VoidCallback onActionTap,
+  }) {
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      children: [
+        Row(
+          children: [
+            Container(
+              width: 4,
+              height: 18,
+              decoration: BoxDecoration(
+                color: accentBlue,
+                borderRadius: BorderRadius.circular(4),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Text(
+              title,
+              style: TextStyle(
+                fontSize: 16,
+                fontWeight: FontWeight.w700,
+                color: textPrimary,
+              ),
+            ),
+          ],
+        ),
+        InkWell(
+          onTap: onActionTap,
+          child: Text(
+            actionLabel,
+            style: TextStyle(
+              fontSize: 12.5,
+              fontWeight: FontWeight.w600,
+              color: accentBlue,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildMainMenuGrid({
+    required bool isDark,
+    required Color cardBg,
+    required Color borderColor,
+    required Color textPrimary,
+    required Color accentBlue,
+  }) {
+    final menus = <_MainMenuItem>[
+      _MainMenuItem(
+        label: 'Data\nKaryawan',
+        icon: Icons.groups_rounded,
+        page: const AdminKaryawanScreen(),
+      ),
+      _MainMenuItem(
+        label: 'Data\nAbsensi',
+        icon: Icons.event_available_rounded,
+        page: AdminAbsensiScreen(initialDate: DateTime.now()),
+      ),
+      _MainMenuItem(
+        label: 'Rekap\nAbsensi',
+        icon: Icons.bar_chart_rounded,
+        page: AdminAbsensiScreen(initialDate: DateTime.now()),
+      ),
+      _MainMenuItem(
+        label: 'Jadwal\nKerja',
+        icon: Icons.calendar_month_rounded,
+        page: const AdminLokasiScreen(),
+      ),
+      _MainMenuItem(
+        label: 'Manajemen\nUser',
+        icon: Icons.settings_suggest_rounded,
+        page: const AdminKaryawanScreen(),
+      ),
+      _MainMenuItem(
+        label: 'Pengajuan\nIzin',
+        icon: Icons.description_rounded,
+        page: const AdminIzinScreen(),
+      ),
+      _MainMenuItem(
+        label: 'Departemen',
+        icon: Icons.apartment_rounded,
+        page: const AdminKaryawanScreen(),
+      ),
+      _MainMenuItem(
+        label: 'Laporan',
+        icon: Icons.insights_rounded,
+        page: const AdminLokasiScreen(),
+      ),
+    ];
+
+    final visibleMenus = _showAllMenus ? menus : menus.take(8).toList();
+    final iconTileBg = isDark
+        ? const Color(0xFF172554)
+        : const Color(0xFFEEF4FF);
+
+    return GridView.builder(
+      shrinkWrap: true,
+      physics: const NeverScrollableScrollPhysics(),
+      itemCount: visibleMenus.length,
+      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+        crossAxisCount: 4,
+        mainAxisSpacing: 10,
+        crossAxisSpacing: 10,
+        mainAxisExtent: 92,
+      ),
+      itemBuilder: (context, index) {
+        final item = visibleMenus[index];
+        return InkWell(
+          borderRadius: BorderRadius.circular(14),
+          onTap: () => Navigator.push(
+            context,
+            MaterialPageRoute(builder: (_) => item.page),
+          ),
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
+            decoration: BoxDecoration(
+              color: cardBg,
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: borderColor),
+            ),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Container(
+                  width: 38,
+                  height: 38,
+                  decoration: BoxDecoration(
+                    color: iconTileBg,
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Icon(item.icon, color: accentBlue, size: 20),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  item.label,
+                  textAlign: TextAlign.center,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                     fontSize: 11,
-                    fontWeight: FontWeight.bold,
-                    color: status.toLowerCase() == 'hadir'
-                        ? const Color(0xFF16A34A)
-                        : const Color(0xFFCA8A04),
+                    fontWeight: FontWeight.w600,
+                    color: textPrimary,
+                    height: 1.15,
                   ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _buildRecentActivityList({
+    required bool isDark,
+    required Color cardBg,
+    required Color borderColor,
+    required Color textPrimary,
+    required Color textSecondary,
+    required Color accentBlue,
+  }) {
+    if (_recentAbsensi.isEmpty) {
+      return Container(
+        width: double.infinity,
+        padding: const EdgeInsets.all(20),
+        decoration: BoxDecoration(
+          color: cardBg,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: borderColor),
+        ),
+        child: Center(
+          child: Text(
+            'Belum ada aktivitas absensi terbaru.',
+            style: TextStyle(color: textSecondary, fontSize: 12.5),
+          ),
+        ),
+      );
+    }
+
+    final avatarBg = isDark ? const Color(0xFF172554) : const Color(0xFFE6EEFF);
+
+    return ListView.separated(
+      shrinkWrap: true,
+      physics: const NeverScrollableScrollPhysics(),
+      itemCount: _recentAbsensi.length,
+      separatorBuilder: (context, index) => const SizedBox(height: 10),
+      itemBuilder: (context, index) {
+        final raw = _recentAbsensi[index];
+        final item = raw is Map
+            ? Map<String, dynamic>.from(raw)
+            : <String, dynamic>{};
+        final nama =
+            (item['user']?['name'] ??
+                    item['nama'] ??
+                    item['nama_lengkap'] ??
+                    'Karyawan')
+                .toString();
+        final dept =
+            (item['departemen'] ??
+                    item['user']?['departemen'] ??
+                    item['divisi'] ??
+                    'Logistic')
+                .toString();
+        final jam = (item['jam_masuk'] ?? item['waktu'] ?? '07:15').toString();
+        final statusRaw = (item['status'] ?? 'Hadir').toString();
+
+        final isLate = _isTerlambatItem(item);
+        final badgeBg = isLate
+            ? (isDark ? const Color(0xFF451A03) : const Color(0xFFFEF3C7))
+            : (isDark ? const Color(0xFF14532D) : const Color(0xFFDCFCE7));
+        final badgeFg = isLate
+            ? (isDark ? const Color(0xFFFBBF24) : const Color(0xFFB45309))
+            : (isDark ? const Color(0xFF4ADE80) : const Color(0xFF15803D));
+
+        return Container(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+          decoration: BoxDecoration(
+            color: cardBg,
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: borderColor),
+          ),
+          child: Row(
+            children: [
+              CircleAvatar(
+                radius: 22,
+                backgroundColor: avatarBg,
+                child: Text(
+                  _initialsFromName(nama),
+                  style: TextStyle(
+                    color: accentBlue,
+                    fontWeight: FontWeight.w800,
+                    fontSize: 13.5,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      nama,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w700,
+                        color: textPrimary,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      dept,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: 12, color: textSecondary),
+                    ),
+                  ],
+                ),
+              ),
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    Icons.access_time_rounded,
+                    size: 14,
+                    color: textSecondary,
+                  ),
+                  const SizedBox(width: 4),
+                  Text(
+                    jam,
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: textSecondary,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(width: 10),
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 5,
+                ),
+                decoration: BoxDecoration(
+                  color: badgeBg,
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      isLate
+                          ? Icons.error_outline_rounded
+                          : Icons.check_circle_outline_rounded,
+                      size: 13,
+                      color: badgeFg,
+                    ),
+                    const SizedBox(width: 4),
+                    Text(
+                      isLate ? 'Terlambat' : statusRaw,
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w700,
+                        color: badgeFg,
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ],
@@ -592,23 +1141,26 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
     );
   }
 
-  Widget _buildErrorView() {
+  Widget _buildErrorView({required bool isDark, required Color textSecondary}) {
     return Center(
       child: Padding(
         padding: const EdgeInsets.all(24),
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            const Icon(
+            Icon(
               Icons.error_outline_rounded,
               size: 48,
-              color: Colors.red,
+              color: isDark ? const Color(0xFFF87171) : Colors.red,
             ),
             const SizedBox(height: 12),
             Text(
               _errorMessage ?? 'Terjadi kesalahan',
               textAlign: TextAlign.center,
-              style: const TextStyle(color: Colors.grey),
+              style: TextStyle(
+                color: textSecondary,
+                fontWeight: FontWeight.w500,
+              ),
             ),
             const SizedBox(height: 16),
             ElevatedButton(
@@ -622,66 +1174,14 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
   }
 }
 
-class _HeaderWavePainter extends CustomPainter {
-  @override
-  void paint(Canvas canvas, Size size) {
-    final paint1 = Paint()
-      ..color = Colors.white.withValues(alpha: 0.12)
-      ..style = PaintingStyle.fill;
+class _MainMenuItem {
+  final String label;
+  final IconData icon;
+  final Widget page;
 
-    final path1 = Path()
-      ..moveTo(0, size.height * 0.45)
-      ..quadraticBezierTo(
-        size.width * 0.35,
-        size.height * 0.65,
-        size.width * 0.7,
-        size.height * 0.25,
-      )
-      ..quadraticBezierTo(
-        size.width * 0.88,
-        size.height * 0.08,
-        size.width,
-        size.height * 0.18,
-      )
-      ..lineTo(size.width, 0)
-      ..lineTo(0, 0)
-      ..close();
-
-    canvas.drawPath(path1, paint1);
-  }
-
-  @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
-}
-
-class _BannerWavePainter extends CustomPainter {
-  @override
-  void paint(Canvas canvas, Size size) {
-    final paint = Paint()
-      ..color = Colors.white.withValues(alpha: 0.12)
-      ..style = PaintingStyle.fill;
-
-    final path = Path()
-      ..moveTo(0, size.height * 0.75)
-      ..quadraticBezierTo(
-        size.width * 0.35,
-        size.height * 1.05,
-        size.width * 0.72,
-        size.height * 0.72,
-      )
-      ..quadraticBezierTo(
-        size.width * 0.88,
-        size.height * 0.58,
-        size.width,
-        size.height * 0.68,
-      )
-      ..lineTo(size.width, size.height)
-      ..lineTo(0, size.height)
-      ..close();
-
-    canvas.drawPath(path, paint);
-  }
-
-  @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+  const _MainMenuItem({
+    required this.label,
+    required this.icon,
+    required this.page,
+  });
 }

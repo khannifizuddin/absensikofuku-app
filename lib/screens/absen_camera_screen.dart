@@ -1,6 +1,8 @@
 import 'package:camera/camera.dart';
 import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart';
+
+import '../main.dart';
 import '../services/absensi_service.dart';
 
 typedef KameraResult = Map<String, dynamic>;
@@ -72,7 +74,9 @@ class _AbsenCameraScreenState extends State<AbsenCameraScreen> {
       });
     } catch (e) {
       if (mounted) {
-        setState(() => _cameraError = 'Izin kamera ditolak atau tidak tersedia.');
+        setState(
+          () => _cameraError = 'Izin kamera ditolak atau tidak tersedia.',
+        );
       }
     }
   }
@@ -118,9 +122,11 @@ class _AbsenCameraScreenState extends State<AbsenCameraScreen> {
             (lokasiMap['latitude'] ?? lokasiMap['lintang'] ?? '').toString(),
           );
           lngKantor = double.tryParse(
-            (lokasiMap['longitude'] ?? lokasiMap['garis_bujur'] ?? '').toString(),
+            (lokasiMap['longitude'] ?? lokasiMap['garis_bujur'] ?? '')
+                .toString(),
           );
-          radius = double.tryParse(
+          radius =
+              double.tryParse(
                 (lokasiMap['radius'] ?? lokasiMap['radius_meter'] ?? 100)
                     .toString(),
               ) ??
@@ -215,7 +221,9 @@ class _AbsenCameraScreenState extends State<AbsenCameraScreen> {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(pesan),
-        backgroundColor: isError ? Colors.red.shade600 : const Color(0xFF16A34A),
+        backgroundColor: isError
+            ? Colors.red.shade600
+            : const Color(0xFF16A34A),
       ),
     );
   }
@@ -228,27 +236,56 @@ class _AbsenCameraScreenState extends State<AbsenCameraScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = AbsensiApp.isDark(context);
+    final pageBg = isDark ? const Color(0xFF0B1120) : const Color(0xFFF4F7FB);
+    final cardBg = isDark ? const Color(0xFF1E293B) : Colors.white;
+    final borderColor = isDark
+        ? const Color(0xFF334155)
+        : const Color(0xFFE2E8F0);
+    final textPrimary = isDark
+        ? const Color(0xFFF8FAFC)
+        : const Color(0xFF0F172A);
+    final textSecondary = isDark
+        ? const Color(0xFF94A3B8)
+        : const Color(0xFF64748B);
+    final textMuted = isDark
+        ? const Color(0xFFCBD5E1)
+        : const Color(0xFF334155);
+
+    final okBadgeBg = isDark
+        ? const Color(0xFF14532D)
+        : const Color(0xFFE6F6EC);
+    final warnBadgeBg = isDark
+        ? const Color(0xFF713F12)
+        : const Color(0xFFFEF3C7);
+    final okColor = isDark ? const Color(0xFF4ADE80) : const Color(0xFF16A34A);
+    final warnColor = isDark
+        ? const Color(0xFFFACC15)
+        : const Color(0xFFD97706);
+    final errColor = isDark ? const Color(0xFFF87171) : const Color(0xFFDC2626);
+
     final isMasuk = widget.tipe == 'masuk';
     final judul = isMasuk ? 'Absen Masuk' : 'Absen Keluar';
 
     return Scaffold(
-      backgroundColor: const Color(0xFFF4F7FB),
+      backgroundColor: pageBg,
       appBar: AppBar(
-        backgroundColor: const Color(0xFFF4F7FB),
+        backgroundColor: pageBg,
+        surfaceTintColor: Colors.transparent,
         elevation: 0,
         centerTitle: true,
         leading: IconButton(
-          icon: const Icon(
+          icon: Icon(
             Icons.arrow_back_ios_new_rounded,
-            color: Color(0xFF0F172A),
+            color: textPrimary,
             size: 20,
           ),
           onPressed: _isSubmitting ? null : () => Navigator.pop(context),
         ),
         title: Text(
           judul,
-          style: const TextStyle(
-            color: Color(0xFF0F172A),
+          style: TextStyle(
+            color: textPrimary,
             fontWeight: FontWeight.w700,
             fontSize: 18,
           ),
@@ -263,13 +300,13 @@ class _AbsenCameraScreenState extends State<AbsenCameraScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  const Text(
+                  Text(
                     'Arahkan wajah Anda\nke dalam area kamera',
                     textAlign: TextAlign.center,
                     style: TextStyle(
                       fontSize: 14.5,
                       height: 1.4,
-                      color: Color(0xFF334155),
+                      color: textMuted,
                       fontWeight: FontWeight.w500,
                     ),
                   ),
@@ -282,13 +319,16 @@ class _AbsenCameraScreenState extends State<AbsenCameraScreen> {
                       decoration: BoxDecoration(
                         color: const Color(0xFF0F172A),
                         borderRadius: BorderRadius.circular(24),
-                        boxShadow: const [
-                          BoxShadow(
-                            color: Color(0x14000000),
-                            blurRadius: 14,
-                            offset: Offset(0, 6),
-                          ),
-                        ],
+                        border: isDark ? Border.all(color: borderColor) : null,
+                        boxShadow: isDark
+                            ? null
+                            : const [
+                                BoxShadow(
+                                  color: Color(0x14000000),
+                                  blurRadius: 14,
+                                  offset: Offset(0, 6),
+                                ),
+                              ],
                       ),
                       child: ClipRRect(
                         borderRadius: BorderRadius.circular(24),
@@ -299,11 +339,17 @@ class _AbsenCameraScreenState extends State<AbsenCameraScreen> {
                               FittedBox(
                                 fit: BoxFit.cover,
                                 child: SizedBox(
-                                  width: _cameraController!
-                                          .value.previewSize?.height ??
+                                  width:
+                                      _cameraController!
+                                          .value
+                                          .previewSize
+                                          ?.height ??
                                       300,
-                                  height: _cameraController!
-                                          .value.previewSize?.width ??
+                                  height:
+                                      _cameraController!
+                                          .value
+                                          .previewSize
+                                          ?.width ??
                                       300,
                                   child: CameraPreview(_cameraController!),
                                 ),
@@ -329,7 +375,11 @@ class _AbsenCameraScreenState extends State<AbsenCameraScreen> {
                             // Overlay Bingkai Sudut Wajah
                             Positioned.fill(
                               child: CustomPaint(
-                                painter: _FaceFramePainter(),
+                                painter: _FaceFramePainter(
+                                  cornerColor: isDark
+                                      ? const Color(0xFF60A5FA)
+                                      : const Color(0xFF2563EB),
+                                ),
                               ),
                             ),
                           ],
@@ -343,15 +393,18 @@ class _AbsenCameraScreenState extends State<AbsenCameraScreen> {
                   Container(
                     padding: const EdgeInsets.all(16),
                     decoration: BoxDecoration(
-                      color: Colors.white,
+                      color: cardBg,
                       borderRadius: BorderRadius.circular(18),
-                      boxShadow: const [
-                        BoxShadow(
-                          color: Color(0x0A000000),
-                          blurRadius: 10,
-                          offset: Offset(0, 3),
-                        ),
-                      ],
+                      border: Border.all(color: borderColor),
+                      boxShadow: isDark
+                          ? null
+                          : const [
+                              BoxShadow(
+                                color: Color(0x0A000000),
+                                blurRadius: 10,
+                                offset: Offset(0, 3),
+                              ),
+                            ],
                     ),
                     child: Row(
                       children: [
@@ -359,18 +412,14 @@ class _AbsenCameraScreenState extends State<AbsenCameraScreen> {
                           width: 48,
                           height: 48,
                           decoration: BoxDecoration(
-                            color: _dalamRadius
-                                ? const Color(0xFFE6F6EC)
-                                : const Color(0xFFFEF3C7),
+                            color: _dalamRadius ? okBadgeBg : warnBadgeBg,
                             shape: BoxShape.circle,
                           ),
                           child: Icon(
                             _dalamRadius
                                 ? Icons.verified_user_rounded
                                 : Icons.location_on_rounded,
-                            color: _dalamRadius
-                                ? const Color(0xFF16A34A)
-                                : const Color(0xFFD97706),
+                            color: _dalamRadius ? okColor : warnColor,
                             size: 26,
                           ),
                         ),
@@ -379,20 +428,20 @@ class _AbsenCameraScreenState extends State<AbsenCameraScreen> {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              const Text(
+                              Text(
                                 'Lokasi Anda',
                                 style: TextStyle(
                                   fontSize: 15,
                                   fontWeight: FontWeight.w700,
-                                  color: Color(0xFF0F172A),
+                                  color: textPrimary,
                                 ),
                               ),
                               const SizedBox(height: 3),
                               Text(
                                 _pesanLokasi,
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontSize: 13,
-                                  color: Color(0xFF475569),
+                                  color: textMuted,
                                 ),
                               ),
                               if (!_isLoadingLokasi && _jarakMeter != null) ...[
@@ -407,15 +456,15 @@ class _AbsenCameraScreenState extends State<AbsenCameraScreen> {
                                         fontSize: 13,
                                         fontWeight: FontWeight.w600,
                                         color: _dalamRadius
-                                            ? const Color(0xFF16A34A)
-                                            : const Color(0xFFDC2626),
+                                            ? okColor
+                                            : errColor,
                                       ),
                                     ),
                                     if (_dalamRadius)
-                                      const Icon(
+                                      Icon(
                                         Icons.check_rounded,
                                         size: 16,
-                                        color: Color(0xFF16A34A),
+                                        color: okColor,
                                       ),
                                   ],
                                 ),
@@ -424,11 +473,12 @@ class _AbsenCameraScreenState extends State<AbsenCameraScreen> {
                           ),
                         ),
                         IconButton(
-                          onPressed:
-                              _isLoadingLokasi ? null : _cekLokasiDanRadius,
-                          icon: const Icon(
+                          onPressed: _isLoadingLokasi
+                              ? null
+                              : _cekLokasiDanRadius,
+                          icon: Icon(
                             Icons.refresh_rounded,
-                            color: Color(0xFF64748B),
+                            color: textSecondary,
                           ),
                           tooltip: 'Perbarui GPS',
                         ),
@@ -441,7 +491,8 @@ class _AbsenCameraScreenState extends State<AbsenCameraScreen> {
                   SizedBox(
                     height: 52,
                     child: ElevatedButton.icon(
-                      onPressed: (_isSubmitting ||
+                      onPressed:
+                          (_isSubmitting ||
                               !_isCameraReady ||
                               _posisiUser == null)
                           ? null
@@ -464,10 +515,14 @@ class _AbsenCameraScreenState extends State<AbsenCameraScreen> {
                         ),
                       ),
                       style: ElevatedButton.styleFrom(
-                        backgroundColor: const Color(0xFF2B6CB0),
+                        backgroundColor: const Color(0xFF1565D8),
                         foregroundColor: Colors.white,
-                        disabledBackgroundColor: const Color(0xFF93C5FD),
-                        disabledForegroundColor: Colors.white,
+                        disabledBackgroundColor: isDark
+                            ? const Color(0xFF1E3A8A)
+                            : const Color(0xFF93C5FD),
+                        disabledForegroundColor: isDark
+                            ? const Color(0xFF94A3B8)
+                            : Colors.white,
                         elevation: 0,
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(14),
@@ -487,10 +542,14 @@ class _AbsenCameraScreenState extends State<AbsenCameraScreen> {
 
 /// Menggambar 4 sudut bingkai biru + lingkaran target halus di tengah kamera
 class _FaceFramePainter extends CustomPainter {
+  final Color cornerColor;
+
+  _FaceFramePainter({required this.cornerColor});
+
   @override
   void paint(Canvas canvas, Size size) {
     final paint = Paint()
-      ..color = const Color(0xFF2563EB)
+      ..color = cornerColor
       ..strokeWidth = 4.5
       ..style = PaintingStyle.stroke
       ..strokeCap = StrokeCap.round;
@@ -553,5 +612,6 @@ class _FaceFramePainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+  bool shouldRepaint(covariant _FaceFramePainter oldDelegate) =>
+      oldDelegate.cornerColor != cornerColor;
 }

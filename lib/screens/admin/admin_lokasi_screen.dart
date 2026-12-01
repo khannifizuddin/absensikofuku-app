@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart';
+
+import '../../main.dart';
 import '../../services/admin_service.dart';
-import '../../widgets/admin_drawer.dart';
 import '../../widgets/admin_bottom_nav.dart';
+import '../../widgets/admin_drawer.dart';
 
 class AdminLokasiScreen extends StatefulWidget {
   const AdminLokasiScreen({super.key});
@@ -16,6 +18,7 @@ class _AdminLokasiScreenState extends State<AdminLokasiScreen> {
   bool _isSaving = false;
   bool _isGettingLocation = false;
   String? _errorMessage;
+  int? _lokasiId;
 
   final _formKey = GlobalKey<FormState>();
   final TextEditingController _namaLokasiController = TextEditingController();
@@ -51,15 +54,25 @@ class _AdminLokasiScreenState extends State<AdminLokasiScreen> {
       if (response['success'] == true) {
         final data = response['data'] ?? {};
         setState(() {
-          _namaLokasiController.text = (data['nama_lokasi'] ?? data['nama'] ?? 'Kantor Pusat').toString();
-          _latitudeController.text = (data['latitude'] ?? '-6.2088000').toString();
-          _longitudeController.text = (data['longitude'] ?? '106.8456000').toString();
-          _radiusController.text = (data['radius'] ?? data['radius_meter'] ?? '100').toString();
+          _lokasiId = int.tryParse(
+            data['lokasi_id']?.toString() ?? data['id']?.toString() ?? '',
+          );
+          _namaLokasiController.text =
+              (data['nama_lokasi'] ?? data['nama'] ?? 'Kantor Pusat')
+                  .toString();
+          _latitudeController.text =
+              (data['lintang'] ?? data['latitude'] ?? '-6.2088000').toString();
+          _longitudeController.text =
+              (data['garis_bujur'] ?? data['longitude'] ?? '106.8456000')
+                  .toString();
+          _radiusController.text =
+              (data['radius_meter'] ?? data['radius'] ?? '100').toString();
           _isLoading = false;
         });
       } else {
         setState(() {
-          _errorMessage = response['message'] ?? 'Gagal memuat pengaturan lokasi';
+          _errorMessage =
+              response['message'] ?? 'Gagal memuat pengaturan lokasi';
           _isLoading = false;
         });
       }
@@ -78,7 +91,7 @@ class _AdminLokasiScreenState extends State<AdminLokasiScreen> {
     });
 
     try {
-      bool serviceEnabled = await Geolocator.isLocationServiceEnabled();
+      final bool serviceEnabled = await Geolocator.isLocationServiceEnabled();
       if (!serviceEnabled) {
         throw Exception('Layanan GPS / Lokasi tidak aktif pada perangkat.');
       }
@@ -92,7 +105,9 @@ class _AdminLokasiScreenState extends State<AdminLokasiScreen> {
       }
 
       if (permission == LocationPermission.deniedForever) {
-        throw Exception('Izin akses lokasi ditolak permanen. Aktifkan melalui pengaturan aplikasi.');
+        throw Exception(
+          'Izin akses lokasi ditolak permanen. Aktifkan melalui pengaturan aplikasi.',
+        );
       }
 
       final position = await Geolocator.getCurrentPosition(
@@ -140,12 +155,15 @@ class _AdminLokasiScreenState extends State<AdminLokasiScreen> {
     try {
       final payload = {
         'nama_lokasi': _namaLokasiController.text.trim(),
-        'latitude': double.parse(_latitudeController.text.trim()),
-        'longitude': double.parse(_longitudeController.text.trim()),
-        'radius': int.parse(_radiusController.text.trim()),
+        'lintang': double.parse(_latitudeController.text.trim()),
+        'garis_bujur': double.parse(_longitudeController.text.trim()),
+        'radius_meter': int.parse(_radiusController.text.trim()),
       };
 
-      final response = await AdminService.updateLokasiKantor(payload);
+      final response = await AdminService.updateLokasiKantor(
+        payload,
+        _lokasiId,
+      );
       if (!mounted) return;
 
       if (response['success'] == true) {
@@ -158,7 +176,9 @@ class _AdminLokasiScreenState extends State<AdminLokasiScreen> {
       } else {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text(response['message'] ?? 'Gagal menyimpan pengaturan lokasi.'),
+            content: Text(
+              response['message'] ?? 'Gagal menyimpan pengaturan lokasi.',
+            ),
             backgroundColor: Colors.red,
           ),
         );
@@ -166,10 +186,7 @@ class _AdminLokasiScreenState extends State<AdminLokasiScreen> {
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Error: $e'),
-          backgroundColor: Colors.red,
-        ),
+        SnackBar(content: Text('Error: $e'), backgroundColor: Colors.red),
       );
     } finally {
       if (mounted) {
@@ -182,14 +199,81 @@ class _AdminLokasiScreenState extends State<AdminLokasiScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = AbsensiApp.isDark(context);
+    final pageBg = isDark ? const Color(0xFF0B1120) : const Color(0xFFF1F5F9);
+    final cardBg = isDark ? const Color(0xFF1E293B) : Colors.white;
+    final fieldBg = isDark ? const Color(0xFF0F172A) : Colors.transparent;
+    final borderColor = isDark
+        ? const Color(0xFF334155)
+        : const Color(0xFFE2E8F0);
+    final inputBorderColor = isDark
+        ? const Color(0xFF334155)
+        : const Color(0xFFCBD5E1);
+    final textPrimary = isDark
+        ? const Color(0xFFF8FAFC)
+        : const Color(0xFF0F172A);
+    final textSecondary = isDark
+        ? const Color(0xFF94A3B8)
+        : const Color(0xFF64748B);
+    final accentColor = isDark
+        ? const Color(0xFF60A5FA)
+        : const Color(0xFF1E3A8A);
+    final primaryBtnColor = isDark
+        ? const Color(0xFF2563EB)
+        : const Color(0xFF1E3A8A);
+
+    InputDecoration buildInputDeco({
+      required String label,
+      required IconData icon,
+      String? hintText,
+      String? suffixText,
+    }) {
+      return InputDecoration(
+        labelText: label,
+        hintText: hintText,
+        suffixText: suffixText,
+        labelStyle: TextStyle(color: textSecondary),
+        hintStyle: TextStyle(color: textSecondary),
+        suffixStyle: TextStyle(color: textSecondary),
+        prefixIcon: Icon(icon, color: accentColor),
+        filled: isDark,
+        fillColor: fieldBg,
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(10),
+          borderSide: BorderSide(color: inputBorderColor),
+        ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(10),
+          borderSide: const BorderSide(color: Color(0xFF3B82F6), width: 1.5),
+        ),
+        errorBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(10),
+          borderSide: BorderSide(
+            color: isDark ? const Color(0xFFF87171) : Colors.red,
+          ),
+        ),
+        focusedErrorBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(10),
+          borderSide: BorderSide(
+            color: isDark ? const Color(0xFFF87171) : Colors.red,
+            width: 1.5,
+          ),
+        ),
+      );
+    }
+
     return Scaffold(
+      backgroundColor: pageBg,
       appBar: AppBar(
         title: const Text(
           'Pengaturan Lokasi & Radius',
           style: TextStyle(fontWeight: FontWeight.bold),
         ),
-        backgroundColor: const Color(0xFF1E3A8A),
+        backgroundColor: isDark
+            ? const Color(0xFF0F172A)
+            : const Color(0xFF1E3A8A),
         foregroundColor: Colors.white,
+        surfaceTintColor: Colors.transparent,
         actions: [
           IconButton(
             icon: const Icon(Icons.refresh_rounded),
@@ -202,219 +286,242 @@ class _AdminLokasiScreenState extends State<AdminLokasiScreen> {
       body: _isLoading
           ? const Center(child: CircularProgressIndicator())
           : _errorMessage != null
-              ? _buildErrorView()
-              : SingleChildScrollView(
-                  padding: const EdgeInsets.all(16),
-                  child: Form(
-                    key: _formKey,
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        _buildInfoBanner(),
-                        const SizedBox(height: 20),
-                        Container(
-                          padding: const EdgeInsets.all(18),
-                          decoration: BoxDecoration(
-                            color: Colors.white,
-                            borderRadius: BorderRadius.circular(16),
-                            border: Border.all(color: Colors.grey.shade200),
-                            boxShadow: [
-                              BoxShadow(
-                                color: Colors.black.withValues(alpha: 0.03),
-                                blurRadius: 8,
-                                offset: const Offset(0, 2),
-                              ),
-                            ],
-                          ),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              const Text(
-                                'Konfigurasi Titik Absensi',
-                                style: TextStyle(
-                                  fontSize: 16,
-                                  fontWeight: FontWeight.bold,
-                                  color: Color(0xFF1E293B),
+          ? _buildErrorView(isDark: isDark, textSecondary: textSecondary)
+          : SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 96),
+              child: Form(
+                key: _formKey,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    _buildInfoBanner(isDark: isDark, accentColor: accentColor),
+                    const SizedBox(height: 20),
+                    Container(
+                      padding: const EdgeInsets.all(18),
+                      decoration: BoxDecoration(
+                        color: cardBg,
+                        borderRadius: BorderRadius.circular(16),
+                        border: Border.all(color: borderColor),
+                        boxShadow: isDark
+                            ? null
+                            : [
+                                BoxShadow(
+                                  color: Colors.black.withValues(alpha: 0.03),
+                                  blurRadius: 8,
+                                  offset: const Offset(0, 2),
                                 ),
-                              ),
-                              const SizedBox(height: 16),
-                              TextFormField(
-                                controller: _namaLokasiController,
-                                decoration: const InputDecoration(
-                                  labelText: 'Nama Lokasi / Kantor',
-                                  prefixIcon: Icon(Icons.business_rounded),
-                                  border: OutlineInputBorder(),
-                                ),
-                                validator: (val) {
-                                  if (val == null || val.trim().isEmpty) {
-                                    return 'Nama lokasi wajib diisi';
-                                  }
-                                  return null;
-                                },
-                              ),
-                              const SizedBox(height: 16),
-                              TextFormField(
-                                controller: _latitudeController,
-                                keyboardType: const TextInputType.numberWithOptions(
-                                  decimal: true,
-                                  signed: true,
-                                ),
-                                decoration: const InputDecoration(
-                                  labelText: 'Latitude',
-                                  hintText: 'Contoh: -6.2088000',
-                                  prefixIcon: Icon(Icons.explore_rounded),
-                                  border: OutlineInputBorder(),
-                                ),
-                                validator: (val) {
-                                  if (val == null || val.trim().isEmpty) {
-                                    return 'Latitude wajib diisi';
-                                  }
-                                  final parsed = double.tryParse(val.trim());
-                                  if (parsed == null || parsed < -90 || parsed > 90) {
-                                    return 'Masukkan nilai latitude yang valid (-90 s/d 90)';
-                                  }
-                                  return null;
-                                },
-                              ),
-                              const SizedBox(height: 16),
-                              TextFormField(
-                                controller: _longitudeController,
-                                keyboardType: const TextInputType.numberWithOptions(
-                                  decimal: true,
-                                  signed: true,
-                                ),
-                                decoration: const InputDecoration(
-                                  labelText: 'Longitude',
-                                  hintText: 'Contoh: 106.8456000',
-                                  prefixIcon: Icon(Icons.explore_outlined),
-                                  border: OutlineInputBorder(),
-                                ),
-                                validator: (val) {
-                                  if (val == null || val.trim().isEmpty) {
-                                    return 'Longitude wajib diisi';
-                                  }
-                                  final parsed = double.tryParse(val.trim());
-                                  if (parsed == null || parsed < -180 || parsed > 180) {
-                                    return 'Masukkan nilai longitude yang valid (-180 s/d 180)';
-                                  }
-                                  return null;
-                                },
-                              ),
-                              const SizedBox(height: 12),
-                              SizedBox(
-                                width: double.infinity,
-                                child: OutlinedButton.icon(
-                                  onPressed: _isGettingLocation ? null : _useCurrentGpsLocation,
-                                  icon: _isGettingLocation
-                                      ? const SizedBox(
-                                          width: 18,
-                                          height: 18,
-                                          child: CircularProgressIndicator(strokeWidth: 2),
-                                        )
-                                      : const Icon(Icons.my_location_rounded),
-                                  label: Text(
-                                    _isGettingLocation
-                                        ? 'Mengambil Koordinat GPS...'
-                                        : 'Gunakan Koordinat GPS Saat Ini',
-                                  ),
-                                  style: OutlinedButton.styleFrom(
-                                    foregroundColor: const Color(0xFF1E3A8A),
-                                    side: const BorderSide(color: Color(0xFF1E3A8A)),
-                                    padding: const EdgeInsets.symmetric(vertical: 12),
-                                    shape: RoundedRectangleBorder(
-                                      borderRadius: BorderRadius.circular(10),
-                                    ),
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(height: 16),
-                              TextFormField(
-                                controller: _radiusController,
-                                keyboardType: TextInputType.number,
-                                decoration: const InputDecoration(
-                                  labelText: 'Radius Maksimal Absensi (Meter)',
-                                  hintText: 'Contoh: 100',
-                                  prefixIcon: Icon(Icons.radar_rounded),
-                                  suffixText: 'meter',
-                                  border: OutlineInputBorder(),
-                                ),
-                                validator: (val) {
-                                  if (val == null || val.trim().isEmpty) {
-                                    return 'Radius wajib diisi';
-                                  }
-                                  final parsed = int.tryParse(val.trim());
-                                  if (parsed == null || parsed < 10) {
-                                    return 'Radius minimal 10 meter';
-                                  }
-                                  return null;
-                                },
-                              ),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(height: 24),
-                        SizedBox(
-                          width: double.infinity,
-                          height: 48,
-                          child: ElevatedButton.icon(
-                            onPressed: _isSaving ? null : _saveLokasiSettings,
-                            icon: _isSaving
-                                ? const SizedBox(
-                                    width: 20,
-                                    height: 20,
-                                    child: CircularProgressIndicator(
-                                      color: Colors.white,
-                                      strokeWidth: 2,
-                                    ),
-                                  )
-                                : const Icon(Icons.save_rounded),
-                            label: Text(
-                              _isSaving ? 'Menyimpan...' : 'Simpan Pengaturan Lokasi',
-                              style: const TextStyle(
-                                fontSize: 15,
-                                fontWeight: FontWeight.bold,
-                              ),
+                              ],
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Konfigurasi Titik Absensi',
+                            style: TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.bold,
+                              color: textPrimary,
                             ),
-                            style: ElevatedButton.styleFrom(
-                              backgroundColor: const Color(0xFF1E3A8A),
-                              foregroundColor: Colors.white,
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(12),
+                          ),
+                          const SizedBox(height: 16),
+                          TextFormField(
+                            controller: _namaLokasiController,
+                            style: TextStyle(color: textPrimary),
+                            decoration: buildInputDeco(
+                              label: 'Nama Lokasi / Kantor',
+                              icon: Icons.business_rounded,
+                            ),
+                            validator: (val) {
+                              if (val == null || val.trim().isEmpty) {
+                                return 'Nama lokasi wajib diisi';
+                              }
+                              return null;
+                            },
+                          ),
+                          const SizedBox(height: 16),
+                          TextFormField(
+                            controller: _latitudeController,
+                            style: TextStyle(color: textPrimary),
+                            keyboardType: const TextInputType.numberWithOptions(
+                              decimal: true,
+                              signed: true,
+                            ),
+                            decoration: buildInputDeco(
+                              label: 'Latitude',
+                              icon: Icons.explore_rounded,
+                              hintText: 'Contoh: -6.2088000',
+                            ),
+                            validator: (val) {
+                              if (val == null || val.trim().isEmpty) {
+                                return 'Latitude wajib diisi';
+                              }
+                              final parsed = double.tryParse(val.trim());
+                              if (parsed == null ||
+                                  parsed < -90 ||
+                                  parsed > 90) {
+                                return 'Masukkan nilai latitude yang valid (-90 s/d 90)';
+                              }
+                              return null;
+                            },
+                          ),
+                          const SizedBox(height: 16),
+                          TextFormField(
+                            controller: _longitudeController,
+                            style: TextStyle(color: textPrimary),
+                            keyboardType: const TextInputType.numberWithOptions(
+                              decimal: true,
+                              signed: true,
+                            ),
+                            decoration: buildInputDeco(
+                              label: 'Longitude',
+                              icon: Icons.explore_outlined,
+                              hintText: 'Contoh: 106.8456000',
+                            ),
+                            validator: (val) {
+                              if (val == null || val.trim().isEmpty) {
+                                return 'Longitude wajib diisi';
+                              }
+                              final parsed = double.tryParse(val.trim());
+                              if (parsed == null ||
+                                  parsed < -180 ||
+                                  parsed > 180) {
+                                return 'Masukkan nilai longitude yang valid (-180 s/d 180)';
+                              }
+                              return null;
+                            },
+                          ),
+                          const SizedBox(height: 12),
+                          SizedBox(
+                            width: double.infinity,
+                            child: OutlinedButton.icon(
+                              onPressed: _isGettingLocation
+                                  ? null
+                                  : _useCurrentGpsLocation,
+                              icon: _isGettingLocation
+                                  ? SizedBox(
+                                      width: 18,
+                                      height: 18,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2,
+                                        color: accentColor,
+                                      ),
+                                    )
+                                  : Icon(
+                                      Icons.my_location_rounded,
+                                      color: accentColor,
+                                    ),
+                              label: Text(
+                                _isGettingLocation
+                                    ? 'Mengambil Koordinat GPS...'
+                                    : 'Gunakan Koordinat GPS Saat Ini',
+                              ),
+                              style: OutlinedButton.styleFrom(
+                                foregroundColor: accentColor,
+                                side: BorderSide(color: accentColor),
+                                padding: const EdgeInsets.symmetric(
+                                  vertical: 12,
+                                ),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(10),
+                                ),
                               ),
                             ),
                           ),
-                        ),
-                      ],
+                          const SizedBox(height: 16),
+                          TextFormField(
+                            controller: _radiusController,
+                            style: TextStyle(color: textPrimary),
+                            keyboardType: TextInputType.number,
+                            decoration: buildInputDeco(
+                              label: 'Radius Maksimal Absensi (Meter)',
+                              icon: Icons.radar_rounded,
+                              hintText: 'Contoh: 100',
+                              suffixText: 'meter',
+                            ),
+                            validator: (val) {
+                              if (val == null || val.trim().isEmpty) {
+                                return 'Radius wajib diisi';
+                              }
+                              final parsed = int.tryParse(val.trim());
+                              if (parsed == null || parsed < 10) {
+                                return 'Radius minimal 10 meter';
+                              }
+                              return null;
+                            },
+                          ),
+                        ],
+                      ),
                     ),
-                  ),
+                    const SizedBox(height: 24),
+                    SizedBox(
+                      width: double.infinity,
+                      height: 48,
+                      child: ElevatedButton.icon(
+                        onPressed: _isSaving ? null : _saveLokasiSettings,
+                        icon: _isSaving
+                            ? const SizedBox(
+                                width: 20,
+                                height: 20,
+                                child: CircularProgressIndicator(
+                                  color: Colors.white,
+                                  strokeWidth: 2,
+                                ),
+                              )
+                            : const Icon(Icons.save_rounded),
+                        label: Text(
+                          _isSaving
+                              ? 'Menyimpan...'
+                              : 'Simpan Pengaturan Lokasi',
+                          style: const TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: primaryBtnColor,
+                          foregroundColor: Colors.white,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
+              ),
+            ),
       floatingActionButton: const AdminCenterFab(),
       floatingActionButtonLocation: FloatingActionButtonLocation.centerDocked,
       bottomNavigationBar: const AdminBottomNav(currentIndex: 2),
     );
   }
 
-  Widget _buildInfoBanner() {
+  Widget _buildInfoBanner({required bool isDark, required Color accentColor}) {
+    final bannerBg = isDark
+        ? const Color(0xFF172554).withValues(alpha: 0.65)
+        : const Color(0xFF2563EB).withValues(alpha: 0.08);
+    final bannerBorder = isDark
+        ? const Color(0xFF3B82F6).withValues(alpha: 0.4)
+        : const Color(0xFF2563EB).withValues(alpha: 0.25);
+    final bannerText = isDark
+        ? const Color(0xFFBFDBFE)
+        : const Color(0xFF1E3A8A);
+
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: const Color(0xFF2563EB).withValues(alpha: 0.08),
+        color: bannerBg,
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(
-          color: const Color(0xFF2563EB).withValues(alpha: 0.25),
-        ),
+        border: Border.all(color: bannerBorder),
       ),
-      child: const Row(
+      child: Row(
         children: [
-          Icon(Icons.info_outline_rounded, color: Color(0xFF1E3A8A)),
-          SizedBox(width: 12),
+          Icon(Icons.info_outline_rounded, color: accentColor),
+          const SizedBox(width: 12),
           Expanded(
             child: Text(
               'Karyawan hanya dapat melakukan absensi masuk dan pulang jika berada dalam radius yang ditentukan dari titik koordinat kantor.',
-              style: TextStyle(
-                fontSize: 12.5,
-                color: Color(0xFF1E3A8A),
-              ),
+              style: TextStyle(fontSize: 12.5, color: bannerText),
             ),
           ),
         ],
@@ -422,23 +529,33 @@ class _AdminLokasiScreenState extends State<AdminLokasiScreen> {
     );
   }
 
-  Widget _buildErrorView() {
+  Widget _buildErrorView({required bool isDark, required Color textSecondary}) {
     return Center(
       child: Padding(
         padding: const EdgeInsets.all(24),
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            const Icon(Icons.error_outline_rounded, size: 56, color: Colors.red),
+            Icon(
+              Icons.error_outline_rounded,
+              size: 56,
+              color: isDark ? const Color(0xFFF87171) : Colors.red,
+            ),
             const SizedBox(height: 12),
-            Text(_errorMessage!, textAlign: TextAlign.center),
+            Text(
+              _errorMessage!,
+              textAlign: TextAlign.center,
+              style: TextStyle(color: textSecondary),
+            ),
             const SizedBox(height: 16),
             ElevatedButton.icon(
               onPressed: _loadLokasiData,
               icon: const Icon(Icons.refresh),
               label: const Text('Coba Lagi'),
               style: ElevatedButton.styleFrom(
-                backgroundColor: const Color(0xFF1E3A8A),
+                backgroundColor: isDark
+                    ? const Color(0xFF2563EB)
+                    : const Color(0xFF1E3A8A),
                 foregroundColor: Colors.white,
               ),
             ),
