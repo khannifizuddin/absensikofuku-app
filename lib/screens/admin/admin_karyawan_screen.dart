@@ -7,7 +7,9 @@ import '../../widgets/admin_drawer.dart';
 import 'admin_dashboard_screen.dart';
 
 class AdminKaryawanScreen extends StatefulWidget {
-  const AdminKaryawanScreen({super.key});
+  final int bottomNavIndex;
+
+  const AdminKaryawanScreen({super.key, this.bottomNavIndex = 1});
 
   @override
   State<AdminKaryawanScreen> createState() => _AdminKaryawanScreenState();
@@ -23,6 +25,7 @@ class _AdminKaryawanScreenState extends State<AdminKaryawanScreen> {
   String _selectedDepartemen = 'Semua departemen';
   String _selectedStatus = 'Semua status';
   String _searchQuery = '';
+  int _notifCount = 0;
 
   @override
   void initState() {
@@ -83,6 +86,20 @@ class _AdminKaryawanScreenState extends State<AdminKaryawanScreen> {
           }
         } catch (_) {}
 
+        int pendingNotif = 0;
+        try {
+          final izinRes = await AdminService.getAllIzin();
+          if (izinRes['success'] == true && izinRes['data'] is List) {
+            pendingNotif = (izinRes['data'] as List).whereType().where((e) {
+              final st = (e['status'] ?? 'pending')
+                  .toString()
+                  .toLowerCase()
+                  .trim();
+              return st == 'pending' || st == 'menunggu';
+            }).length;
+          }
+        } catch (_) {}
+
         if (!mounted) return;
         setState(() {
           _karyawanList = rawList
@@ -90,6 +107,7 @@ class _AdminKaryawanScreenState extends State<AdminKaryawanScreen> {
               .map((e) => Map<String, dynamic>.from(e))
               .toList();
           _masterDepartments = fetchedDepts;
+          _notifCount = pendingNotif;
 
           if (!_departemenOptions.contains(_selectedDepartemen)) {
             _selectedDepartemen = 'Semua departemen';
@@ -1247,9 +1265,10 @@ class _AdminKaryawanScreenState extends State<AdminKaryawanScreen> {
           ),
         ],
       ),
-      floatingActionButton: const AdminCenterFab(),
-      floatingActionButtonLocation: FloatingActionButtonLocation.centerDocked,
-      bottomNavigationBar: const AdminBottomNav(currentIndex: 1),
+      bottomNavigationBar: AdminBottomNav(
+        currentIndex: widget.bottomNavIndex,
+        notifCount: _notifCount,
+      ),
     );
   }
 

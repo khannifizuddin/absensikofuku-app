@@ -2,16 +2,20 @@ import 'package:flutter/material.dart';
 
 import '../../main.dart';
 import '../../services/admin_service.dart';
+import '../../widgets/admin_bottom_nav.dart';
 import 'admin_dashboard_screen.dart';
-import 'admin_izin_screen.dart';
-import 'admin_karyawan_screen.dart';
-import 'admin_lokasi_screen.dart';
 
 class AdminAbsensiScreen extends StatefulWidget {
   final String? initialStatus;
   final DateTime? initialDate;
+  final int bottomNavIndex;
 
-  const AdminAbsensiScreen({super.key, this.initialStatus, this.initialDate});
+  const AdminAbsensiScreen({
+    super.key,
+    this.initialStatus,
+    this.initialDate,
+    this.bottomNavIndex = 1,
+  });
 
   @override
   State<AdminAbsensiScreen> createState() => _AdminAbsensiScreenState();
@@ -58,16 +62,12 @@ class _AdminAbsensiScreenState extends State<AdminAbsensiScreen> {
   String _initTab(String? raw) {
     final s = (raw ?? '').toLowerCase().trim();
     if (s.isEmpty ||
-        (s.contains('hadir') &&
-            !s.contains('tidak') &&
-            !s.contains('belum'))) {
+        (s.contains('hadir') && !s.contains('tidak') && !s.contains('belum'))) {
       return 'Hadir';
     }
     if (s == 'semua' || s == 'all') return 'Semua';
     if (s.contains('telat') || s.contains('terlambat')) return 'Terlambat';
-    if (s.contains('tanpa') ||
-        s.contains('belum') ||
-        s.contains('mangkir')) {
+    if (s.contains('tanpa') || s.contains('belum') || s.contains('mangkir')) {
       return 'Tanpa Keterangan';
     }
     if (s.contains('tidak')) return 'Tidak Hadir';
@@ -103,7 +103,8 @@ class _AdminAbsensiScreenState extends State<AdminAbsensiScreen> {
   }
 
   dynamic _extractUserIdRaw(Map<String, dynamic> it) {
-    final uid = it['pengguna_id'] ??
+    final uid =
+        it['pengguna_id'] ??
         it['user_id'] ??
         it['karyawan_id'] ??
         it['pengguna']?['user_id'] ??
@@ -140,7 +141,8 @@ class _AdminAbsensiScreenState extends State<AdminAbsensiScreen> {
   }
 
   String? _userKey(Map<String, dynamic> it, {bool isUserRecord = false}) {
-    final uid = it['pengguna_id'] ??
+    final uid =
+        it['pengguna_id'] ??
         it['user_id'] ??
         it['karyawan_id'] ??
         it['pengguna']?['user_id'] ??
@@ -174,8 +176,9 @@ class _AdminAbsensiScreenState extends State<AdminAbsensiScreen> {
   }
 
   String _shiftLabel(Map<String, dynamic> shift) {
-    final nama =
-        (shift['nama_shift'] ?? shift['nama'] ?? 'Shift').toString().trim();
+    final nama = (shift['nama_shift'] ?? shift['nama'] ?? 'Shift')
+        .toString()
+        .trim();
     final jam = _extractJamMasukFromShiftObj(shift);
     final tol = _extractToleransiFromShiftObj(shift);
     if (jam != null) {
@@ -197,7 +200,8 @@ class _AdminAbsensiScreenState extends State<AdminAbsensiScreen> {
     if (it['pengguna'] is Map && it['pengguna']['shift'] is Map) {
       return Map<String, dynamic>.from(it['pengguna']['shift'] as Map);
     }
-    final shiftId = it['shift_id'] ??
+    final shiftId =
+        it['shift_id'] ??
         (it['jadwal'] is Map ? it['jadwal']['shift_id'] : null) ??
         (it['pengguna'] is Map ? it['pengguna']['shift_id'] : null);
     if (shiftId != null &&
@@ -215,7 +219,8 @@ class _AdminAbsensiScreenState extends State<AdminAbsensiScreen> {
 
   int _extractToleransiFromShiftObj(Map<String, dynamic>? shift) {
     if (shift == null) return 0;
-    final rawTol = shift['toleransi_menit'] ??
+    final rawTol =
+        shift['toleransi_menit'] ??
         shift['toleransi'] ??
         shift['batas_toleransi_menit'];
     final parsed = int.tryParse((rawTol ?? '').toString().trim());
@@ -239,9 +244,8 @@ class _AdminAbsensiScreenState extends State<AdminAbsensiScreen> {
   int _extractToleransiMenit(Map<String, dynamic> it) {
     final shift = _extractShiftMap(it);
     if (shift != null) return _extractToleransiFromShiftObj(shift);
-    final rawTol = it['toleransi_menit'] ??
-        it['toleransi'] ??
-        it['batas_toleransi_menit'];
+    final rawTol =
+        it['toleransi_menit'] ?? it['toleransi'] ?? it['batas_toleransi_menit'];
     final parsed = int.tryParse((rawTol ?? '').toString().trim());
     if (parsed != null && parsed >= 0) return parsed;
     return 0;
@@ -326,8 +330,9 @@ class _AdminAbsensiScreenState extends State<AdminAbsensiScreen> {
 
   bool _hasCheckedIn(Map<String, dynamic> it) {
     if (it['_belum_absen'] == true) return false;
-    final jamMasuk =
-        (it['jam_masuk'] ?? it['check_in'] ?? '').toString().trim();
+    final jamMasuk = (it['jam_masuk'] ?? it['check_in'] ?? '')
+        .toString()
+        .trim();
     if (jamMasuk.isNotEmpty && jamMasuk.toLowerCase() != 'null') return true;
     final base = _baseStatus(it);
     return base == 'Hadir' || base == 'Terlambat';
@@ -367,8 +372,10 @@ class _AdminAbsensiScreenState extends State<AdminAbsensiScreen> {
           for (final r in kar['data'] as List) {
             if (r is Map) {
               final m = Map<String, dynamic>.from(r);
-              final st =
-                  (m['status'] ?? 'aktif').toString().toLowerCase().trim();
+              final st = (m['status'] ?? 'aktif')
+                  .toString()
+                  .toLowerCase()
+                  .trim();
               if (st == 'aktif' || st == '1' || st == 'active') {
                 activeKaryawan.add(m);
               }
@@ -379,7 +386,6 @@ class _AdminAbsensiScreenState extends State<AdminAbsensiScreen> {
         }
       } catch (_) {}
 
-      // Ambil daftar master shift via AdminService.getMaster
       final loadedShifts = <Map<String, dynamic>>[];
       try {
         final shiftRes = await AdminService.getMaster('shift');
@@ -392,10 +398,11 @@ class _AdminAbsensiScreenState extends State<AdminAbsensiScreen> {
         }
       } catch (_) {}
 
-      // Ambil jadwal shift tanggal terpilih melalui AdminService.getMaster
       final jadwalByUser = <String, Map<String, dynamic>>{};
       try {
-        final jadwalRes = await AdminService.getMaster('jadwal?tanggal=$target');
+        final jadwalRes = await AdminService.getMaster(
+          'jadwal?tanggal=$target',
+        );
         if (jadwalRes['success'] == true) {
           final rawJadwal = _extractList(jadwalRes);
           for (final r in rawJadwal) {
@@ -422,8 +429,10 @@ class _AdminAbsensiScreenState extends State<AdminAbsensiScreen> {
           for (final raw in izinRes['data'] as List) {
             if (raw is! Map) continue;
             final izin = Map<String, dynamic>.from(raw);
-            final st =
-                (izin['status'] ?? 'menunggu').toString().toLowerCase().trim();
+            final st = (izin['status'] ?? 'menunggu')
+                .toString()
+                .toLowerCase()
+                .trim();
             if (st == 'menunggu' || st == 'pending') notif++;
 
             if (st == 'disetujui' || st == 'approved' || st == 'setuju') {
@@ -432,7 +441,8 @@ class _AdminAbsensiScreenState extends State<AdminAbsensiScreen> {
               );
               final endYmd =
                   _ymd(izin['tanggal_selesai'] ?? izin['end_date']) ?? startYmd;
-              final inRange = startYmd != null &&
+              final inRange =
+                  startYmd != null &&
                   endYmd != null &&
                   target.compareTo(startYmd) >= 0 &&
                   target.compareTo(endYmd) <= 0;
@@ -440,12 +450,13 @@ class _AdminAbsensiScreenState extends State<AdminAbsensiScreen> {
                 final key = _userKey(izin);
                 if (key != null) {
                   approvedLeaveKeys.add(key);
-                  final jenis = (izin['jenis'] ??
-                          izin['jenis_izin'] ??
-                          izin['status_kehadiran'] ??
-                          'Izin')
-                      .toString()
-                      .trim();
+                  final jenis =
+                      (izin['jenis'] ??
+                              izin['jenis_izin'] ??
+                              izin['status_kehadiran'] ??
+                              'Izin')
+                          .toString()
+                          .trim();
                   approvedLeaveType[key] = jenis.isEmpty ? 'Izin' : jenis;
                   approvedLeaveData[key] = izin;
                 }
@@ -470,8 +481,9 @@ class _AdminAbsensiScreenState extends State<AdminAbsensiScreen> {
             return map;
           })
           .where((item) {
-            final d =
-                _ymd(item['tanggal'] ?? item['date'] ?? item['created_at']);
+            final d = _ymd(
+              item['tanggal'] ?? item['date'] ?? item['created_at'],
+            );
             return d == null || d == target;
           })
           .toList();
@@ -564,7 +576,6 @@ class _AdminAbsensiScreenState extends State<AdminAbsensiScreen> {
     final chosenYmd = _fmtApi(chosenDate);
     final jamFull = '$jamShort:00';
 
-    // 1. Simpan / perbarui jadwal shift untuk pengguna & tanggal terpilih jika tersedia
     if (userIdRaw != null && shiftIdRaw != null) {
       try {
         final jadwalRes = await AdminService.simpanMaster('jadwal', {
@@ -573,14 +584,15 @@ class _AdminAbsensiScreenState extends State<AdminAbsensiScreen> {
           'tanggal': chosenYmd,
         });
         if (jadwalRes['success'] == false) {
-          throw Exception(jadwalRes['message'] ?? 'Gagal menyimpan jadwal shift');
+          throw Exception(
+            jadwalRes['message'] ?? 'Gagal menyimpan jadwal shift',
+          );
         }
       } catch (e) {
         debugPrint('Warning simpan jadwal manual: $e');
       }
     }
 
-    // 2. Simpan data absensi ke endpoint backend API
     final payload = <String, dynamic>{
       if (userIdRaw != null) 'pengguna_id': userIdRaw,
       if (userIdRaw != null) 'user_id': userIdRaw,
@@ -613,7 +625,8 @@ class _AdminAbsensiScreenState extends State<AdminAbsensiScreen> {
   }
 
   String _nama(Map<String, dynamic> it) {
-    final v = it['pengguna']?['profil']?['nama_lengkap'] ??
+    final v =
+        it['pengguna']?['profil']?['nama_lengkap'] ??
         it['profil']?['nama_lengkap'] ??
         it['user']?['profil']?['nama_lengkap'] ??
         it['user']?['name'] ??
@@ -626,7 +639,8 @@ class _AdminAbsensiScreenState extends State<AdminAbsensiScreen> {
   }
 
   String _dept(Map<String, dynamic> it) {
-    final v = it['pengguna']?['profil']?['departemen'] ??
+    final v =
+        it['pengguna']?['profil']?['departemen'] ??
         it['profil']?['departemen'] ??
         it['user']?['profil']?['departemen'] ??
         it['departemen'] ??
@@ -639,22 +653,21 @@ class _AdminAbsensiScreenState extends State<AdminAbsensiScreen> {
     return s.isNotEmpty ? s : 'Umum';
   }
 
-  String _nik(Map<String, dynamic> it) => (it['nik'] ??
-          it['profil']?['nik'] ??
-          it['pengguna']?['nama_pengguna'] ??
-          it['nama_pengguna'] ??
-          '')
-      .toString()
-      .trim();
+  String _nik(Map<String, dynamic> it) =>
+      (it['nik'] ??
+              it['profil']?['nik'] ??
+              it['pengguna']?['nama_pengguna'] ??
+              it['nama_pengguna'] ??
+              '')
+          .toString()
+          .trim();
 
   String _baseStatus(Map<String, dynamic> it) {
     final r = (it['status_kehadiran'] ?? it['status'] ?? '')
         .toString()
         .toLowerCase()
         .trim();
-    if (r.contains('telat') ||
-        r.contains('terlambat') ||
-        r.contains('late')) {
+    if (r.contains('telat') || r.contains('terlambat') || r.contains('late')) {
       return 'Terlambat';
     }
     if (r.contains('izin') ||
@@ -699,8 +712,9 @@ class _AdminAbsensiScreenState extends State<AdminAbsensiScreen> {
     if (it['_belum_absen'] == true) return 'Belum Hadir';
     final base = _baseStatus(it);
     if (base == 'Izin/Sakit/Cuti') {
-      final r =
-          (it['status_kehadiran'] ?? it['status'] ?? 'Izin').toString().trim();
+      final r = (it['status_kehadiran'] ?? it['status'] ?? 'Izin')
+          .toString()
+          .trim();
       return r.isEmpty
           ? 'Izin'
           : '${r[0].toUpperCase()}${r.substring(1).toLowerCase()}';
@@ -728,8 +742,11 @@ class _AdminAbsensiScreenState extends State<AdminAbsensiScreen> {
   }
 
   String _initials(String name) {
-    final p =
-        name.trim().split(RegExp(r'\s+')).where((e) => e.isNotEmpty).toList();
+    final p = name
+        .trim()
+        .split(RegExp(r'\s+'))
+        .where((e) => e.isNotEmpty)
+        .toList();
     if (p.isEmpty) return 'KR';
     if (p.length == 1) {
       return p[0].substring(0, p[0].length >= 2 ? 2 : 1).toUpperCase();
@@ -743,11 +760,13 @@ class _AdminAbsensiScreenState extends State<AdminAbsensiScreen> {
       final n = _nama(it).toLowerCase();
       final d = _dept(it);
       final k = _nik(it).toLowerCase();
-      final okQ = q.isEmpty ||
+      final okQ =
+          q.isEmpty ||
           n.contains(q) ||
           k.contains(q) ||
           d.toLowerCase().contains(q);
-      final okD = _selectedDept == 'Semua departemen' ||
+      final okD =
+          _selectedDept == 'Semua departemen' ||
           d.toLowerCase() == _selectedDept.toLowerCase();
       final okT = _matchesTab(it, _selectedTab);
       return okQ && okD && okT;
@@ -762,8 +781,9 @@ class _AdminAbsensiScreenState extends State<AdminAbsensiScreen> {
     final isDark = AbsensiApp.isDark(context);
     final sheetBg = isDark ? const Color(0xFF1E293B) : Colors.white;
     final primary = isDark ? const Color(0xFFF8FAFC) : const Color(0xFF0F172A);
-    final secondary =
-        isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B);
+    final secondary = isDark
+        ? const Color(0xFF94A3B8)
+        : const Color(0xFF64748B);
 
     String st;
     final base = _baseStatus(it);
@@ -842,8 +862,9 @@ class _AdminAbsensiScreenState extends State<AdminAbsensiScreen> {
                   onPressed: () {
                     Navigator.pop(ctx);
                     if (!mounted) return;
-                    final label =
-                        st == 'tanpa_keterangan' ? 'Tanpa Keterangan' : st;
+                    final label = st == 'tanpa_keterangan'
+                        ? 'Tanpa Keterangan'
+                        : st;
                     setState(() {
                       it['status_kehadiran'] = st;
                       it['status'] = st;
@@ -947,7 +968,6 @@ class _AdminAbsensiScreenState extends State<AdminAbsensiScreen> {
       );
     } catch (e) {
       if (!mounted) return;
-      // Fallback update lokal jika endpoint khusus absen manual belum tersedia di backend
       setState(() {
         _selectedDate = chosenDate;
         _savingManual = false;
@@ -1003,8 +1023,9 @@ class _AdminAbsensiScreenState extends State<AdminAbsensiScreen> {
     final card = isDark ? const Color(0xFF1E293B) : Colors.white;
     final border = isDark ? const Color(0xFF334155) : const Color(0xFFE2E8F0);
     final primary = isDark ? const Color(0xFFF8FAFC) : const Color(0xFF0F172A);
-    final secondary =
-        isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B);
+    final secondary = isDark
+        ? const Color(0xFF94A3B8)
+        : const Color(0xFF64748B);
     const blue = Color(0xFF1565D8);
 
     int hadir = 0, telat = 0, izin = 0, tanpaKet = 0;
@@ -1041,8 +1062,9 @@ class _AdminAbsensiScreenState extends State<AdminAbsensiScreen> {
               18,
             ),
             decoration: const BoxDecoration(
-              gradient:
-                  LinearGradient(colors: [Color(0xFF0A49C4), Color(0xFF1A66E8)]),
+              gradient: LinearGradient(
+                colors: [Color(0xFF0A49C4), Color(0xFF1A66E8)],
+              ),
               borderRadius: BorderRadius.vertical(bottom: Radius.circular(24)),
             ),
             child: Row(
@@ -1143,503 +1165,434 @@ class _AdminAbsensiScreenState extends State<AdminAbsensiScreen> {
             child: _loading
                 ? const Center(child: CircularProgressIndicator())
                 : _error != null
-                    ? Center(
-                        child: Padding(
-                          padding: const EdgeInsets.all(24),
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
+                ? Center(
+                    child: Padding(
+                      padding: const EdgeInsets.all(24),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            Icons.error_outline_rounded,
+                            size: 46,
+                            color: isDark
+                                ? const Color(0xFFF87171)
+                                : const Color(0xFFDC2626),
+                          ),
+                          const SizedBox(height: 12),
+                          Text(
+                            _error!,
+                            textAlign: TextAlign.center,
+                            style: TextStyle(color: secondary, fontSize: 13.5),
+                          ),
+                          const SizedBox(height: 14),
+                          ElevatedButton(
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: blue,
+                              foregroundColor: Colors.white,
+                            ),
+                            onPressed: _loadData,
+                            child: const Text('Coba Lagi'),
+                          ),
+                        ],
+                      ),
+                    ),
+                  )
+                : RefreshIndicator(
+                    onRefresh: _loadData,
+                    child: SingleChildScrollView(
+                      physics: const AlwaysScrollableScrollPhysics(),
+                      padding: const EdgeInsets.fromLTRB(16, 14, 16, 20),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
                             children: [
-                              Icon(
-                                Icons.error_outline_rounded,
-                                size: 46,
-                                color: isDark
-                                    ? const Color(0xFFF87171)
-                                    : const Color(0xFFDC2626),
-                              ),
-                              const SizedBox(height: 12),
-                              Text(
-                                _error!,
-                                textAlign: TextAlign.center,
-                                style:
-                                    TextStyle(color: secondary, fontSize: 13.5),
-                              ),
-                              const SizedBox(height: 14),
-                              ElevatedButton(
-                                style: ElevatedButton.styleFrom(
-                                  backgroundColor: blue,
-                                  foregroundColor: Colors.white,
+                              Expanded(
+                                child: InkWell(
+                                  onTap: _pickDate,
+                                  borderRadius: BorderRadius.circular(14),
+                                  child: Container(
+                                    height: 46,
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 14,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: card,
+                                      borderRadius: BorderRadius.circular(14),
+                                      border: Border.all(color: border),
+                                    ),
+                                    child: Row(
+                                      mainAxisAlignment:
+                                          MainAxisAlignment.spaceBetween,
+                                      children: [
+                                        Text(
+                                          _fmtDisplay(_selectedDate),
+                                          style: TextStyle(
+                                            fontSize: 13.5,
+                                            fontWeight: FontWeight.w600,
+                                            color: primary,
+                                          ),
+                                        ),
+                                        Icon(
+                                          Icons.calendar_today_outlined,
+                                          size: 18,
+                                          color: secondary,
+                                        ),
+                                      ],
+                                    ),
+                                  ),
                                 ),
-                                onPressed: _loadData,
-                                child: const Text('Coba Lagi'),
+                              ),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: Container(
+                                  height: 46,
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 14,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: card,
+                                    borderRadius: BorderRadius.circular(14),
+                                    border: Border.all(color: border),
+                                  ),
+                                  child: DropdownButtonHideUnderline(
+                                    child: DropdownButton<String>(
+                                      value: deptOpts.contains(_selectedDept)
+                                          ? _selectedDept
+                                          : 'Semua departemen',
+                                      isExpanded: true,
+                                      dropdownColor: card,
+                                      style: TextStyle(
+                                        fontSize: 13,
+                                        fontWeight: FontWeight.w500,
+                                        color: primary,
+                                      ),
+                                      items: deptOpts
+                                          .map(
+                                            (d) => DropdownMenuItem(
+                                              value: d,
+                                              child: Text(
+                                                d,
+                                                overflow: TextOverflow.ellipsis,
+                                              ),
+                                            ),
+                                          )
+                                          .toList(),
+                                      onChanged: (v) {
+                                        if (v != null) {
+                                          setState(() => _selectedDept = v);
+                                        }
+                                      },
+                                    ),
+                                  ),
+                                ),
                               ),
                             ],
                           ),
-                        ),
-                      )
-                    : RefreshIndicator(
-                        onRefresh: _loadData,
-                        child: SingleChildScrollView(
-                          physics: const AlwaysScrollableScrollPhysics(),
-                          padding: const EdgeInsets.fromLTRB(16, 14, 16, 20),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
+                          const SizedBox(height: 12),
+                          Row(
                             children: [
-                              Row(
-                                children: [
-                                  Expanded(
-                                    child: InkWell(
-                                      onTap: _pickDate,
-                                      borderRadius: BorderRadius.circular(14),
-                                      child: Container(
-                                        height: 46,
-                                        padding: const EdgeInsets.symmetric(
-                                          horizontal: 14,
+                              _stat(
+                                hadir,
+                                'Hadir',
+                                const Color(0xFF10B981),
+                                card,
+                                border,
+                                primary,
+                                secondary,
+                                () => setState(() => _selectedTab = 'Hadir'),
+                              ),
+                              const SizedBox(width: 8),
+                              _stat(
+                                telat,
+                                'Telat',
+                                const Color(0xFFF59E0B),
+                                card,
+                                border,
+                                primary,
+                                secondary,
+                                () =>
+                                    setState(() => _selectedTab = 'Terlambat'),
+                              ),
+                              const SizedBox(width: 8),
+                              _stat(
+                                izin,
+                                'Izin dll.',
+                                const Color(0xFF6366F1),
+                                card,
+                                border,
+                                primary,
+                                secondary,
+                                () => setState(
+                                  () => _selectedTab = 'Izin/Sakit/Cuti',
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              _stat(
+                                tidakHadirTotal,
+                                'Belum',
+                                const Color(0xFFEF4444),
+                                card,
+                                border,
+                                primary,
+                                secondary,
+                                () => setState(
+                                  () => _selectedTab = 'Tidak Hadir',
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 12),
+                          Container(
+                            height: 46,
+                            decoration: BoxDecoration(
+                              color: card,
+                              borderRadius: BorderRadius.circular(14),
+                              border: Border.all(color: border),
+                            ),
+                            child: TextField(
+                              controller: _searchCtrl,
+                              onChanged: (v) => setState(() => _query = v),
+                              style: TextStyle(color: primary, fontSize: 13.5),
+                              decoration: InputDecoration(
+                                hintText: 'Cari nama atau NIK',
+                                hintStyle: TextStyle(
+                                  color: secondary,
+                                  fontSize: 13.5,
+                                ),
+                                prefixIcon: Icon(
+                                  Icons.search_rounded,
+                                  color: secondary,
+                                  size: 20,
+                                ),
+                                suffixIcon: _query.isNotEmpty
+                                    ? IconButton(
+                                        icon: Icon(
+                                          Icons.close_rounded,
+                                          color: secondary,
+                                          size: 18,
                                         ),
-                                        decoration: BoxDecoration(
-                                          color: card,
-                                          borderRadius:
-                                              BorderRadius.circular(14),
-                                          border: Border.all(color: border),
-                                        ),
-                                        child: Row(
-                                          mainAxisAlignment:
-                                              MainAxisAlignment.spaceBetween,
-                                          children: [
-                                            Text(
-                                              _fmtDisplay(_selectedDate),
-                                              style: TextStyle(
-                                                fontSize: 13.5,
-                                                fontWeight: FontWeight.w600,
-                                                color: primary,
-                                              ),
-                                            ),
-                                            Icon(
-                                              Icons.calendar_today_outlined,
-                                              size: 18,
-                                              color: secondary,
-                                            ),
-                                          ],
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                                  const SizedBox(width: 10),
-                                  Expanded(
+                                        onPressed: () {
+                                          _searchCtrl.clear();
+                                          setState(() => _query = '');
+                                        },
+                                      )
+                                    : null,
+                                border: InputBorder.none,
+                                contentPadding: const EdgeInsets.symmetric(
+                                  vertical: 12,
+                                ),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 12),
+                          SingleChildScrollView(
+                            scrollDirection: Axis.horizontal,
+                            child: Row(
+                              children: _tabs.map((t) {
+                                final act = _selectedTab == t;
+                                return Padding(
+                                  padding: const EdgeInsets.only(right: 8),
+                                  child: InkWell(
+                                    borderRadius: BorderRadius.circular(24),
+                                    onTap: () =>
+                                        setState(() => _selectedTab = t),
                                     child: Container(
-                                      height: 46,
                                       padding: const EdgeInsets.symmetric(
-                                        horizontal: 14,
+                                        horizontal: 16,
+                                        vertical: 9,
                                       ),
                                       decoration: BoxDecoration(
-                                        color: card,
-                                        borderRadius: BorderRadius.circular(14),
-                                        border: Border.all(color: border),
-                                      ),
-                                      child: DropdownButtonHideUnderline(
-                                        child: DropdownButton<String>(
-                                          value: deptOpts.contains(_selectedDept)
-                                              ? _selectedDept
-                                              : 'Semua departemen',
-                                          isExpanded: true,
-                                          dropdownColor: card,
-                                          style: TextStyle(
-                                            fontSize: 13,
-                                            fontWeight: FontWeight.w500,
-                                            color: primary,
-                                          ),
-                                          items: deptOpts
-                                              .map(
-                                                (d) => DropdownMenuItem(
-                                                  value: d,
-                                                  child: Text(
-                                                    d,
-                                                    overflow:
-                                                        TextOverflow.ellipsis,
-                                                  ),
-                                                ),
-                                              )
-                                              .toList(),
-                                          onChanged: (v) {
-                                            if (v != null) {
-                                              setState(() => _selectedDept = v);
-                                            }
-                                          },
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                              const SizedBox(height: 12),
-                              Row(
-                                children: [
-                                  _stat(
-                                    hadir,
-                                    'Hadir',
-                                    const Color(0xFF10B981),
-                                    card,
-                                    border,
-                                    primary,
-                                    secondary,
-                                    () => setState(() => _selectedTab = 'Hadir'),
-                                  ),
-                                  const SizedBox(width: 8),
-                                  _stat(
-                                    telat,
-                                    'Telat',
-                                    const Color(0xFFF59E0B),
-                                    card,
-                                    border,
-                                    primary,
-                                    secondary,
-                                    () => setState(
-                                      () => _selectedTab = 'Terlambat',
-                                    ),
-                                  ),
-                                  const SizedBox(width: 8),
-                                  _stat(
-                                    izin,
-                                    'Izin dll.',
-                                    const Color(0xFF6366F1),
-                                    card,
-                                    border,
-                                    primary,
-                                    secondary,
-                                    () => setState(
-                                      () => _selectedTab = 'Izin/Sakit/Cuti',
-                                    ),
-                                  ),
-                                  const SizedBox(width: 8),
-                                  _stat(
-                                    tidakHadirTotal,
-                                    'Belum',
-                                    const Color(0xFFEF4444),
-                                    card,
-                                    border,
-                                    primary,
-                                    secondary,
-                                    () => setState(
-                                      () => _selectedTab = 'Tidak Hadir',
-                                    ),
-                                  ),
-                                ],
-                              ),
-                              const SizedBox(height: 12),
-                              Container(
-                                height: 46,
-                                decoration: BoxDecoration(
-                                  color: card,
-                                  borderRadius: BorderRadius.circular(14),
-                                  border: Border.all(color: border),
-                                ),
-                                child: TextField(
-                                  controller: _searchCtrl,
-                                  onChanged: (v) => setState(() => _query = v),
-                                  style:
-                                      TextStyle(color: primary, fontSize: 13.5),
-                                  decoration: InputDecoration(
-                                    hintText: 'Cari nama atau NIK',
-                                    hintStyle: TextStyle(
-                                      color: secondary,
-                                      fontSize: 13.5,
-                                    ),
-                                    prefixIcon: Icon(
-                                      Icons.search_rounded,
-                                      color: secondary,
-                                      size: 20,
-                                    ),
-                                    suffixIcon: _query.isNotEmpty
-                                        ? IconButton(
-                                            icon: Icon(
-                                              Icons.close_rounded,
-                                              color: secondary,
-                                              size: 18,
-                                            ),
-                                            onPressed: () {
-                                              _searchCtrl.clear();
-                                              setState(() => _query = '');
-                                            },
-                                          )
-                                        : null,
-                                    border: InputBorder.none,
-                                    contentPadding: const EdgeInsets.symmetric(
-                                      vertical: 12,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(height: 12),
-                              SingleChildScrollView(
-                                scrollDirection: Axis.horizontal,
-                                child: Row(
-                                  children: _tabs.map((t) {
-                                    final act = _selectedTab == t;
-                                    return Padding(
-                                      padding: const EdgeInsets.only(right: 8),
-                                      child: InkWell(
+                                        color: act ? blue : card,
                                         borderRadius: BorderRadius.circular(24),
-                                        onTap: () =>
-                                            setState(() => _selectedTab = t),
-                                        child: Container(
-                                          padding: const EdgeInsets.symmetric(
-                                            horizontal: 16,
-                                            vertical: 9,
-                                          ),
-                                          decoration: BoxDecoration(
-                                            color: act ? blue : card,
-                                            borderRadius:
-                                                BorderRadius.circular(24),
-                                            border: Border.all(
-                                              color: act ? blue : border,
-                                            ),
-                                          ),
-                                          child: Text(
-                                            t,
-                                            style: TextStyle(
-                                              fontSize: 12.5,
-                                              fontWeight: FontWeight.w600,
-                                              color:
-                                                  act ? Colors.white : primary,
-                                            ),
-                                          ),
+                                        border: Border.all(
+                                          color: act ? blue : border,
                                         ),
                                       ),
-                                    );
-                                  }).toList(),
+                                      child: Text(
+                                        t,
+                                        style: TextStyle(
+                                          fontSize: 12.5,
+                                          fontWeight: FontWeight.w600,
+                                          color: act ? Colors.white : primary,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                );
+                              }).toList(),
+                            ),
+                          ),
+                          const SizedBox(height: 14),
+                          Text(
+                            '${list.length} data · ketuk baris untuk koreksi',
+                            style: TextStyle(fontSize: 12.5, color: secondary),
+                          ),
+                          const SizedBox(height: 10),
+                          if (list.isEmpty)
+                            Container(
+                              width: double.infinity,
+                              padding: const EdgeInsets.all(24),
+                              decoration: BoxDecoration(
+                                color: card,
+                                borderRadius: BorderRadius.circular(18),
+                                border: Border.all(color: border),
+                              ),
+                              child: Center(
+                                child: Text(
+                                  'Belum ada data absensi untuk filter ini.',
+                                  style: TextStyle(
+                                    color: secondary,
+                                    fontSize: 13,
+                                  ),
                                 ),
                               ),
-                              const SizedBox(height: 14),
-                              Text(
-                                '${list.length} data · ketuk baris untuk koreksi',
-                                style: TextStyle(
-                                    fontSize: 12.5, color: secondary),
+                            )
+                          else
+                            Container(
+                              decoration: BoxDecoration(
+                                color: card,
+                                borderRadius: BorderRadius.circular(18),
+                                border: Border.all(color: border),
                               ),
-                              const SizedBox(height: 10),
-                              if (list.isEmpty)
-                                Container(
-                                  width: double.infinity,
-                                  padding: const EdgeInsets.all(24),
-                                  decoration: BoxDecoration(
-                                    color: card,
-                                    borderRadius: BorderRadius.circular(18),
-                                    border: Border.all(color: border),
-                                  ),
-                                  child: Center(
-                                    child: Text(
-                                      'Belum ada data absensi untuk filter ini.',
-                                      style: TextStyle(
-                                          color: secondary, fontSize: 13),
-                                    ),
-                                  ),
-                                )
-                              else
-                                Container(
-                                  decoration: BoxDecoration(
-                                    color: card,
-                                    borderRadius: BorderRadius.circular(18),
-                                    border: Border.all(color: border),
-                                  ),
-                                  child: ListView.separated(
-                                    shrinkWrap: true,
-                                    physics:
-                                        const NeverScrollableScrollPhysics(),
-                                    itemCount: list.length,
-                                    separatorBuilder: (_, _) => Divider(
-                                      height: 1,
-                                      indent: 70,
-                                      color: border,
-                                    ),
-                                    itemBuilder: (context, idx) {
-                                      final it = list[idx];
-                                      final n = _nama(it);
-                                      final d = _dept(it);
-                                      final base = _baseStatus(it);
-                                      final lbl = _badgeLabel(it);
-                                      final late = base == 'Terlambat';
-                                      final absent = base == 'Tanpa Keterangan';
-                                      final leave = base == 'Izin/Sakit/Cuti';
-                                      final pillBg = late
-                                          ? (isDark
-                                              ? const Color(0xFF451A03)
-                                              : const Color(0xFFFEF3C7))
-                                          : absent
-                                              ? (isDark
-                                                  ? const Color(0xFF450A0A)
-                                                  : const Color(0xFFFEE2E2))
-                                              : leave
-                                                  ? (isDark
-                                                      ? const Color(0xFF1E1B4B)
-                                                      : const Color(0xFFE0E7FF))
-                                                  : (isDark
-                                                      ? const Color(0xFF14532D)
-                                                      : const Color(
-                                                          0xFFDCFCE7));
-                                      final pillFg = late
-                                          ? (isDark
-                                              ? const Color(0xFFFBBF24)
-                                              : const Color(0xFFB45309))
-                                          : absent
-                                              ? (isDark
-                                                  ? const Color(0xFFF87171)
-                                                  : const Color(0xFFDC2626))
-                                              : leave
-                                                  ? (isDark
-                                                      ? const Color(0xFFA5B4FC)
-                                                      : const Color(0xFF4338CA))
-                                                  : (isDark
-                                                      ? const Color(0xFF4ADE80)
-                                                      : const Color(
-                                                          0xFF16A34A));
-                                      final pillIcon = late
-                                          ? Icons.schedule_rounded
-                                          : absent
-                                              ? Icons.cancel_outlined
-                                              : leave
-                                                  ? Icons.event_note_rounded
-                                                  : Icons.check_circle_outline;
+                              child: ListView.separated(
+                                shrinkWrap: true,
+                                physics: const NeverScrollableScrollPhysics(),
+                                itemCount: list.length,
+                                separatorBuilder: (_, _) => Divider(
+                                  height: 1,
+                                  indent: 70,
+                                  color: border,
+                                ),
+                                itemBuilder: (context, idx) {
+                                  final it = list[idx];
+                                  final n = _nama(it);
+                                  final d = _dept(it);
+                                  final base = _baseStatus(it);
+                                  final lbl = _badgeLabel(it);
+                                  final late = base == 'Terlambat';
+                                  final absent = base == 'Tanpa Keterangan';
+                                  final leave = base == 'Izin/Sakit/Cuti';
+                                  final pillBg = late
+                                      ? (isDark
+                                            ? const Color(0xFF451A03)
+                                            : const Color(0xFFFEF3C7))
+                                      : absent
+                                      ? (isDark
+                                            ? const Color(0xFF450A0A)
+                                            : const Color(0xFFFEE2E2))
+                                      : leave
+                                      ? (isDark
+                                            ? const Color(0xFF1E1B4B)
+                                            : const Color(0xFFE0E7FF))
+                                      : (isDark
+                                            ? const Color(0xFF14532D)
+                                            : const Color(0xFFDCFCE7));
+                                  final pillFg = late
+                                      ? (isDark
+                                            ? const Color(0xFFFBBF24)
+                                            : const Color(0xFFB45309))
+                                      : absent
+                                      ? (isDark
+                                            ? const Color(0xFFF87171)
+                                            : const Color(0xFFDC2626))
+                                      : leave
+                                      ? (isDark
+                                            ? const Color(0xFFA5B4FC)
+                                            : const Color(0xFF4338CA))
+                                      : (isDark
+                                            ? const Color(0xFF4ADE80)
+                                            : const Color(0xFF16A34A));
+                                  final pillIcon = late
+                                      ? Icons.schedule_rounded
+                                      : absent
+                                      ? Icons.cancel_outlined
+                                      : leave
+                                      ? Icons.event_note_rounded
+                                      : Icons.check_circle_outline;
 
-                                      return ListTile(
-                                        contentPadding:
-                                            const EdgeInsets.symmetric(
-                                          horizontal: 14,
-                                          vertical: 6,
+                                  return ListTile(
+                                    contentPadding: const EdgeInsets.symmetric(
+                                      horizontal: 14,
+                                      vertical: 6,
+                                    ),
+                                    onTap: () => _openKoreksi(it),
+                                    leading: CircleAvatar(
+                                      radius: 21,
+                                      backgroundColor: isDark
+                                          ? const Color(0xFF172554)
+                                          : const Color(0xFFE6EEFF),
+                                      child: Text(
+                                        _initials(n),
+                                        style: TextStyle(
+                                          color: isDark
+                                              ? const Color(0xFF93C5FD)
+                                              : const Color(0xFF1D4ED8),
+                                          fontWeight: FontWeight.w800,
+                                          fontSize: 13.5,
                                         ),
-                                        onTap: () => _openKoreksi(it),
-                                        leading: CircleAvatar(
-                                          radius: 21,
-                                          backgroundColor: isDark
-                                              ? const Color(0xFF172554)
-                                              : const Color(0xFFE6EEFF),
-                                          child: Text(
-                                            _initials(n),
+                                      ),
+                                    ),
+                                    title: Text(
+                                      n,
+                                      style: TextStyle(
+                                        fontWeight: FontWeight.w700,
+                                        fontSize: 14,
+                                        color: primary,
+                                      ),
+                                    ),
+                                    subtitle: Text(
+                                      '$d\n${_jam(it)}',
+                                      style: TextStyle(
+                                        fontSize: 12,
+                                        color: secondary,
+                                        height: 1.35,
+                                      ),
+                                    ),
+                                    isThreeLine: true,
+                                    trailing: Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 10,
+                                        vertical: 5,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: pillBg,
+                                        borderRadius: BorderRadius.circular(20),
+                                      ),
+                                      child: Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          Icon(
+                                            pillIcon,
+                                            size: 14,
+                                            color: pillFg,
+                                          ),
+                                          const SizedBox(width: 4),
+                                          Text(
+                                            lbl,
                                             style: TextStyle(
-                                              color: isDark
-                                                  ? const Color(0xFF93C5FD)
-                                                  : const Color(0xFF1D4ED8),
-                                              fontWeight: FontWeight.w800,
-                                              fontSize: 13.5,
+                                              color: pillFg,
+                                              fontSize: 11.5,
+                                              fontWeight: FontWeight.w700,
                                             ),
                                           ),
-                                        ),
-                                        title: Text(
-                                          n,
-                                          style: TextStyle(
-                                            fontWeight: FontWeight.w700,
-                                            fontSize: 14,
-                                            color: primary,
-                                          ),
-                                        ),
-                                        subtitle: Text(
-                                          '$d\n${_jam(it)}',
-                                          style: TextStyle(
-                                            fontSize: 12,
-                                            color: secondary,
-                                            height: 1.35,
-                                          ),
-                                        ),
-                                        isThreeLine: true,
-                                        trailing: Container(
-                                          padding: const EdgeInsets.symmetric(
-                                            horizontal: 10,
-                                            vertical: 5,
-                                          ),
-                                          decoration: BoxDecoration(
-                                            color: pillBg,
-                                            borderRadius:
-                                                BorderRadius.circular(20),
-                                          ),
-                                          child: Row(
-                                            mainAxisSize: MainAxisSize.min,
-                                            children: [
-                                              Icon(
-                                                pillIcon,
-                                                size: 14,
-                                                color: pillFg,
-                                              ),
-                                              const SizedBox(width: 4),
-                                              Text(
-                                                lbl,
-                                                style: TextStyle(
-                                                  color: pillFg,
-                                                  fontSize: 11.5,
-                                                  fontWeight: FontWeight.w700,
-                                                ),
-                                              ),
-                                            ],
-                                          ),
-                                        ),
-                                      );
-                                    },
-                                  ),
-                                ),
-                            ],
-                          ),
-                        ),
+                                        ],
+                                      ),
+                                    ),
+                                  );
+                                },
+                              ),
+                            ),
+                        ],
                       ),
+                    ),
+                  ),
           ),
         ],
       ),
-      bottomNavigationBar: Container(
-        decoration: BoxDecoration(
-          color: card,
-          border: Border(top: BorderSide(color: border)),
-        ),
-        child: SafeArea(
-          top: false,
-          child: Row(
-            children: [
-              _nav(
-                Icons.home_rounded,
-                'Dashboard',
-                true,
-                isDark ? const Color(0xFF60A5FA) : blue,
-                secondary,
-                () => Navigator.pushReplacement(
-                  context,
-                  MaterialPageRoute(
-                    builder: (_) => const AdminDashboardScreen(),
-                  ),
-                ),
-              ),
-              _nav(
-                Icons.bar_chart_rounded,
-                'Monitoring',
-                false,
-                isDark ? const Color(0xFF60A5FA) : blue,
-                secondary,
-                () => Navigator.push(
-                  context,
-                  MaterialPageRoute(builder: (_) => const AdminLokasiScreen()),
-                ),
-              ),
-              _nav(
-                Icons.notifications_rounded,
-                'Notifikasi',
-                false,
-                isDark ? const Color(0xFF60A5FA) : blue,
-                secondary,
-                () => Navigator.push(
-                  context,
-                  MaterialPageRoute(builder: (_) => const AdminIzinScreen()),
-                ),
-                badge: _notifCount,
-              ),
-              _nav(
-                Icons.settings_rounded,
-                'Pengaturan',
-                false,
-                isDark ? const Color(0xFF60A5FA) : blue,
-                secondary,
-                () => Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (_) => const AdminKaryawanScreen(),
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
+      bottomNavigationBar: AdminBottomNav(
+        currentIndex: widget.bottomNavIndex,
+        notifCount: _notifCount,
       ),
     );
   }
@@ -1653,119 +1606,55 @@ class _AdminAbsensiScreenState extends State<AdminAbsensiScreen> {
     Color primary,
     Color secondary,
     VoidCallback onTap,
-  ) =>
-      Expanded(
-        child: InkWell(
-          onTap: onTap,
+  ) => Expanded(
+    child: InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(14),
+      child: Container(
+        padding: const EdgeInsets.symmetric(vertical: 11, horizontal: 6),
+        decoration: BoxDecoration(
+          color: card,
           borderRadius: BorderRadius.circular(14),
-          child: Container(
-            padding: const EdgeInsets.symmetric(vertical: 11, horizontal: 6),
-            decoration: BoxDecoration(
-              color: card,
-              borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: border),
+          border: Border.all(color: border),
+        ),
+        child: Column(
+          children: [
+            Text(
+              '$count',
+              style: TextStyle(
+                fontSize: 18,
+                fontWeight: FontWeight.w800,
+                color: primary,
+              ),
             ),
-            child: Column(
+            const SizedBox(height: 4),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                Text(
-                  '$count',
-                  style: TextStyle(
-                    fontSize: 18,
-                    fontWeight: FontWeight.w800,
-                    color: primary,
+                Container(
+                  width: 7,
+                  height: 7,
+                  decoration: BoxDecoration(
+                    color: dot,
+                    borderRadius: BorderRadius.circular(1.5),
                   ),
                 ),
-                const SizedBox(height: 4),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Container(
-                      width: 7,
-                      height: 7,
-                      decoration: BoxDecoration(
-                        color: dot,
-                        borderRadius: BorderRadius.circular(1.5),
-                      ),
-                    ),
-                    const SizedBox(width: 4),
-                    Flexible(
-                      child: Text(
-                        label,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(fontSize: 11, color: secondary),
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-        ),
-      );
-
-  Widget _nav(
-    IconData icon,
-    String label,
-    bool sel,
-    Color active,
-    Color idle,
-    VoidCallback onTap, {
-    int badge = 0,
-  }) =>
-      Expanded(
-        child: InkWell(
-          onTap: onTap,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 8),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Stack(
-                  clipBehavior: Clip.none,
-                  children: [
-                    Icon(icon, size: 22, color: sel ? active : idle),
-                    if (badge > 0)
-                      Positioned(
-                        right: -7,
-                        top: -4,
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 4.5,
-                            vertical: 1,
-                          ),
-                          decoration: BoxDecoration(
-                            color: const Color(0xFFEF4444),
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                          child: Text(
-                            '$badge',
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontSize: 9.5,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                        ),
-                      ),
-                  ],
-                ),
-                const SizedBox(height: 3),
-                Text(
-                  label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 11,
-                    fontWeight: sel ? FontWeight.w700 : FontWeight.w500,
-                    color: sel ? active : idle,
+                const SizedBox(width: 4),
+                Flexible(
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 11, color: secondary),
                   ),
                 ),
               ],
             ),
-          ),
+          ],
         ),
-      );
+      ),
+    ),
+  );
 }
 
 class _AbsenManualSheet extends StatefulWidget {
@@ -1776,7 +1665,7 @@ class _AbsenManualSheet extends StatefulWidget {
   final String Function(Map<String, dynamic>) namaBuilder;
   final String Function(Map<String, dynamic>) deptBuilder;
   final Map<String, dynamic> Function(Map<String, dynamic>)
-      resolveDefaultShiftBuilder;
+  resolveDefaultShiftBuilder;
   final String Function(Map<String, dynamic>) shiftKeyBuilder;
   final String Function(Map<String, dynamic>) shiftLabelBuilder;
   final String? Function(Map<String, dynamic>) shiftJamBuilder;
@@ -1892,11 +1781,13 @@ class _AbsenManualSheetState extends State<_AbsenManualSheet> {
     final isDark = AbsensiApp.isDark(context);
     final sheetBg = isDark ? const Color(0xFF1E293B) : Colors.white;
     final fieldFill = isDark ? const Color(0xFF0F172A) : Colors.white;
-    final borderCol =
-        isDark ? const Color(0xFF334155) : const Color(0xFFCBD5E1);
+    final borderCol = isDark
+        ? const Color(0xFF334155)
+        : const Color(0xFFCBD5E1);
     final primary = isDark ? const Color(0xFFF8FAFC) : const Color(0xFF0F172A);
-    final secondary =
-        isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B);
+    final secondary = isDark
+        ? const Color(0xFF94A3B8)
+        : const Color(0xFF64748B);
     const blueBtn = Color(0xFF1565D8);
 
     final shiftOpts = _shiftOptions;
@@ -1909,11 +1800,14 @@ class _AbsenManualSheetState extends State<_AbsenManualSheet> {
     final shiftJam = widget.shiftJamBuilder(activeShift);
     final toleransiMenit = widget.toleransiObjBuilder(activeShift);
     final normJam = _normalizeJamInput(_jamCtrl.text);
-    final previewLate = normJam != null &&
+    final previewLate =
+        normJam != null &&
         widget.isTerlambatShiftObjBuilder(activeShift, normJam);
 
     return Padding(
-      padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
+      padding: EdgeInsets.only(
+        bottom: MediaQuery.of(context).viewInsets.bottom,
+      ),
       child: Container(
         decoration: BoxDecoration(
           color: sheetBg,
@@ -2042,8 +1936,10 @@ class _AbsenManualSheetState extends State<_AbsenManualSheet> {
                             ),
                             focusedBorder: OutlineInputBorder(
                               borderRadius: BorderRadius.circular(12),
-                              borderSide:
-                                  const BorderSide(color: blueBtn, width: 1.5),
+                              borderSide: const BorderSide(
+                                color: blueBtn,
+                                width: 1.5,
+                              ),
                             ),
                           ),
                           items: shiftOpts.map((s) {

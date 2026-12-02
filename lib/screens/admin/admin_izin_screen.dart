@@ -3,10 +3,11 @@ import 'package:flutter/material.dart';
 import '../../main.dart';
 import '../../services/admin_service.dart';
 import '../../widgets/admin_bottom_nav.dart';
-import '../../widgets/admin_drawer.dart';
 
 class AdminIzinScreen extends StatefulWidget {
-  const AdminIzinScreen({super.key});
+  final int bottomNavIndex;
+
+  const AdminIzinScreen({super.key, this.bottomNavIndex = 0});
 
   @override
   State<AdminIzinScreen> createState() => _AdminIzinScreenState();
@@ -16,108 +17,193 @@ class _AdminIzinScreenState extends State<AdminIzinScreen> {
   bool _isLoading = true;
   String? _errorMessage;
   List<Map<String, dynamic>> _izinList = [];
-  String _selectedFilter =
-      'pending'; // 'semua', 'pending', 'disetujui', 'ditolak'
+  List<Map<String, dynamic>> _karyawanList = [];
+  String _selectedTab = 'menunggu'; // menunggu, disetujui, ditolak
 
   @override
   void initState() {
     super.initState();
-    _loadIzinData();
+    _loadData();
   }
 
-  Future<void> _loadIzinData() async {
+  List<dynamic> _extractList(dynamic raw) {
+    if (raw is List) return raw;
+    if (raw is Map) {
+      final inner = raw['data'];
+      if (inner is List) return inner;
+      if (inner is Map && inner['data'] is List) {
+        return inner['data'] as List;
+      }
+    }
+    return const [];
+  }
+
+  // Primary key di App\Models\Izin adalah 'izin_id'
+  int _extractIzinId(Map<String, dynamic> item) {
+    final rawId =
+        item['izin_id'] ??
+        item['id'] ??
+        item['izin']?['izin_id'] ??
+        item['izin']?['id'];
+    if (rawId == null) return 0;
+    return int.tryParse(rawId.toString().trim()) ?? 0;
+  }
+
+  String _formatDateField(dynamic raw) {
+    final s = (raw ?? '').toString().trim();
+    if (s.isEmpty || s.toLowerCase() == 'null' || s == '-') return '-';
+    final match = RegExp(r'^(\d{4}-\d{2}-\d{2})').firstMatch(s);
+    if (match != null) {
+      final parts = match.group(1)!.split('-');
+      const months = [
+        'Jan',
+        'Feb',
+        'Mar',
+        'Apr',
+        'Mei',
+        'Jun',
+        'Jul',
+        'Agu',
+        'Sep',
+        'Okt',
+        'Nov',
+        'Des',
+      ];
+      final y = parts[0];
+      final m = (int.tryParse(parts[1]) ?? 1).clamp(1, 12);
+      final d = int.tryParse(parts[2]) ?? 1;
+      return '$d ${months[m - 1]} $y';
+    }
+    return s;
+  }
+
+  Future<void> _loadData() async {
     setState(() {
       _isLoading = true;
       _errorMessage = null;
     });
 
     try {
-      final response = await AdminService.getAllIzin();
-      if (!mounted) return;
+      final izinRes = await AdminService.getAllIzin();
+      List<Map<String, dynamic>> karyawan = [];
+      try {
+        final kRes = await AdminService.getAllKaryawan();
+        karyawan = _extractList(kRes)
+            .whereType()
+            .map((e) => Map<String, dynamic>.from(e))
+            .toList();
+      } catch (_) {}
 
-      if (response['success'] == true) {
+      if (!mounted) return;
+      if (izinRes['success'] == true || izinRes['data'] != null) {
+        final parsed = _extractList(izinRes)
+            .whereType()
+            .map((e) => Map<String, dynamic>.from(e))
+            .toList();
         setState(() {
-          _izinList = response['data'] ?? [];
+          _izinList = parsed;
+          _karyawanList = karyawan;
           _isLoading = false;
         });
       } else {
         setState(() {
-          _errorMessage = response['message'] ?? 'Gagal memuat daftar izin';
+          _errorMessage =
+              izinRes['message']?.toString() ?? 'Gagal memuat pengajuan izin';
           _isLoading = false;
         });
       }
     } catch (e) {
       if (!mounted) return;
       setState(() {
-        _errorMessage = 'Terjadi kesalahan koneksi: $e';
+        _errorMessage = 'Error: $e';
         _isLoading = false;
       });
     }
   }
 
-  List<dynamic> get _filteredIzinList {
-    if (_selectedFilter == 'semua') return _izinList;
-    return _izinList.where((item) {
-      final status = (item['status'] ?? 'pending').toString().toLowerCase();
-      return status == _selectedFilter;
-    }).toList();
+  String _normStatus(Map<String, dynamic> item) {
+    final s = (item['status'] ?? 'menunggu').toString().toLowerCase().trim();
+    if (s == 'pending' || s == 'menunggu') return 'menunggu';
+    if (s == 'disetujui' || s == 'approved' || s == 'setuju') return 'disetujui';
+    if (s == 'ditolak' || s == 'rejected' || s == 'tolak') return 'ditolak';
+    return 'menunggu';
   }
 
-  Future<void> _handleApproval(
-    int id,
-    String status,
-    String namaKaryawan,
-  ) async {
-    final bool isApprove = status == 'disetujui';
-    final TextEditingController catatanController = TextEditingController();
-    final isDark = AbsensiApp.isDark(context);
-    final dialogBg = isDark ? const Color(0xFF1E293B) : Colors.white;
-    final textPrimary = isDark
-        ? const Color(0xFFF8FAFC)
-        : const Color(0xFF0F172A);
-    final textSecondary = isDark
-        ? const Color(0xFFCBD5E1)
-        : const Color(0xFF334155);
-    final borderColor = isDark
-        ? const Color(0xFF334155)
-        : const Color(0xFFCBD5E1);
+  int get _menungguCount =>
+      _izinList.where((e) => _normStatus(e) == 'menunggu').length;
+  int get _disetujuiCount =>
+      _izinList.where((e) => _normStatus(e) == 'disetujui').length;
+  int get _ditolakCount =>
+      _izinList.where((e) => _normStatus(e) == 'ditolak').length;
 
-    final confirm = await showDialog<bool>(
+  List<Map<String, dynamic>> get _filteredList =>
+      _izinList.where((e) => _normStatus(e) == _selectedTab).toList();
+
+  String _namaKaryawan(Map<String, dynamic> item) {
+    return (item['pengguna']?['profil']?['nama_lengkap'] ??
+            item['pengguna']?['nama_pengguna'] ??
+            item['profil']?['nama_lengkap'] ??
+            item['nama_lengkap'] ??
+            item['nama'] ??
+            'Karyawan')
+        .toString();
+  }
+
+  String _deptKaryawan(Map<String, dynamic> item) {
+    final raw =
+        item['pengguna']?['profil']?['departemen'] ??
+        item['profil']?['departemen'] ??
+        item['departemen'] ??
+        '';
+    if (raw is Map) {
+      return (raw['nama'] ?? raw['nama_departemen'] ?? '').toString();
+    }
+    return raw.toString();
+  }
+
+  String _initials(String name) {
+    final parts = name
+        .trim()
+        .split(RegExp(r'\s+'))
+        .where((e) => e.isNotEmpty)
+        .toList();
+    if (parts.isEmpty) return 'KR';
+    if (parts.length == 1) {
+      return parts[0].substring(0, parts[0].length >= 2 ? 2 : 1).toUpperCase();
+    }
+    return '${parts[0][0]}${parts[1][0]}'.toUpperCase();
+  }
+
+  Future<void> _handleApproval(int izinId, String status, String nama) async {
+    if (izinId <= 0) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'izin_id tidak valid (0). Pastikan respons GET /api/admin/izin mengembalikan izin_id.',
+          ),
+          backgroundColor: Colors.red,
+        ),
+      );
+      return;
+    }
+
+    final isApprove = status == 'disetujui';
+    final catatanCtrl = TextEditingController();
+    final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        backgroundColor: dialogBg,
-        surfaceTintColor: dialogBg,
-        title: Text(
-          isApprove ? 'Setujui Pengajuan Izin' : 'Tolak Pengajuan Izin',
-          style: TextStyle(color: textPrimary, fontWeight: FontWeight.w700),
-        ),
+        title: Text(isApprove ? 'Setujui Pengajuan' : 'Tolak Pengajuan'),
         content: Column(
           mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              'Apakah Anda yakin ingin ${isApprove ? 'menyetujui' : 'menolak'} pengajuan izin dari $namaKaryawan?',
-              style: TextStyle(color: textSecondary),
+              '${isApprove ? 'Setujui' : 'Tolak'} pengajuan dari $nama?',
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: 10),
             TextField(
-              controller: catatanController,
-              maxLines: 2,
-              style: TextStyle(color: textPrimary),
-              decoration: InputDecoration(
+              controller: catatanCtrl,
+              decoration: const InputDecoration(
                 labelText: 'Catatan Admin (Opsional)',
-                labelStyle: TextStyle(
-                  color: isDark
-                      ? const Color(0xFF94A3B8)
-                      : const Color(0xFF64748B),
-                ),
-                enabledBorder: OutlineInputBorder(
-                  borderSide: BorderSide(color: borderColor),
-                ),
-                focusedBorder: const OutlineInputBorder(
-                  borderSide: BorderSide(color: Color(0xFF3B82F6), width: 1.5),
-                ),
-                isDense: true,
               ),
             ),
           ],
@@ -128,48 +214,139 @@ class _AdminIzinScreenState extends State<AdminIzinScreen> {
             child: const Text('Batal'),
           ),
           ElevatedButton(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: isApprove
-                  ? const Color(0xFF16A34A)
-                  : const Color(0xFFDC2626),
-              foregroundColor: Colors.white,
-            ),
             onPressed: () => Navigator.pop(ctx, true),
             child: Text(isApprove ? 'Setujui' : 'Tolak'),
           ),
         ],
       ),
     );
+    if (ok != true) return;
 
-    if (confirm != true) return;
+    final res = await AdminService.updateStatusIzin(
+      id: izinId,
+      status: status,
+      catatanAdmin: catatanCtrl.text.trim(),
+    );
+    if (!mounted) return;
+    if (res['success'] == true || res['data'] != null) {
+      _loadData();
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(res['message']?.toString() ?? 'Gagal memproses izin'),
+          backgroundColor: Colors.red,
+        ),
+      );
+    }
+  }
+
+  Future<void> _openAjukanDialog() async {
+    // Sesuai enum migrasi tabel izin: cuti, sakit, dinas_luar
+    String jenis = 'cuti';
+    final tglMulaiCtrl = TextEditingController(
+      text: DateTime.now().toIso8601String().split('T').first,
+    );
+    final tglSelesaiCtrl = TextEditingController(
+      text: DateTime.now().toIso8601String().split('T').first,
+    );
+    final alasanCtrl = TextEditingController();
+    dynamic selectedPenggunaId = _karyawanList.isNotEmpty
+        ? (_karyawanList.first['user_id'] ??
+              _karyawanList.first['pengguna_id'] ??
+              _karyawanList.first['id'])
+        : null;
+
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Ajukan Cuti / Sakit / Dinas Luar'),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (_karyawanList.isNotEmpty)
+                DropdownButtonFormField<dynamic>(
+                  initialValue: selectedPenggunaId,
+                  isExpanded: true,
+                  decoration: const InputDecoration(labelText: 'Karyawan'),
+                  items: _karyawanList.map((k) {
+                    final uid = k['user_id'] ?? k['pengguna_id'] ?? k['id'];
+                    return DropdownMenuItem<dynamic>(
+                      value: uid,
+                      child: Text(
+                        _namaKaryawan(k),
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    );
+                  }).toList(),
+                  onChanged: (v) => selectedPenggunaId = v,
+                ),
+              DropdownButtonFormField<String>(
+                initialValue: jenis,
+                decoration: const InputDecoration(labelText: 'Jenis Izin'),
+                items: const [
+                  DropdownMenuItem(value: 'cuti', child: Text('Cuti')),
+                  DropdownMenuItem(value: 'sakit', child: Text('Sakit')),
+                  DropdownMenuItem(
+                    value: 'dinas_luar',
+                    child: Text('Dinas Luar'),
+                  ),
+                ],
+                onChanged: (v) {
+                  if (v != null) jenis = v;
+                },
+              ),
+              TextField(
+                controller: tglMulaiCtrl,
+                decoration: const InputDecoration(
+                  labelText: 'Tanggal Mulai (YYYY-MM-DD)',
+                ),
+              ),
+              TextField(
+                controller: tglSelesaiCtrl,
+                decoration: const InputDecoration(
+                  labelText: 'Tanggal Selesai (YYYY-MM-DD)',
+                ),
+              ),
+              TextField(
+                controller: alasanCtrl,
+                decoration: const InputDecoration(labelText: 'Alasan'),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Batal'),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Kirim'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true) return;
+
+    final payload = {
+      ?'pengguna_id': selectedPenggunaId,
+      'jenis_izin': jenis,
+      'tgl_mulai': tglMulaiCtrl.text.trim(),
+      'tgl_selesai': tglSelesaiCtrl.text.trim(),
+      'alasan': alasanCtrl.text.trim(),
+      'status': 'menunggu',
+    };
 
     try {
-      final response = await AdminService.updateStatusIzin(
-        id: id,
-        status: status,
-        catatanAdmin: catatanController.text.trim(),
-      );
-
+      final res = await AdminService.createMaster('izin', payload);
       if (!mounted) return;
-
-      if (response['success'] == true) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              'Pengajuan izin berhasil ${isApprove ? 'disetujui' : 'ditolak'}.',
-            ),
-            backgroundColor: isApprove
-                ? const Color(0xFF16A34A)
-                : const Color(0xFFDC2626),
-          ),
-        );
-        _loadIzinData();
+      if (res['success'] == true || res['data'] != null) {
+        _loadData();
       } else {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text(
-              response['message'] ?? 'Gagal memproses pengajuan izin.',
-            ),
+            content: Text(res['message']?.toString() ?? 'Gagal mengajukan izin'),
             backgroundColor: Colors.red,
           ),
         );
@@ -185,9 +362,8 @@ class _AdminIzinScreenState extends State<AdminIzinScreen> {
   @override
   Widget build(BuildContext context) {
     final isDark = AbsensiApp.isDark(context);
-    final pageBg = isDark ? const Color(0xFF0B1120) : const Color(0xFFF1F5F9);
+    final pageBg = isDark ? const Color(0xFF0B1120) : const Color(0xFFF3F6FB);
     final cardBg = isDark ? const Color(0xFF1E293B) : Colors.white;
-    final boxBg = isDark ? const Color(0xFF0F172A) : const Color(0xFFF8FAFC);
     final borderColor = isDark
         ? const Color(0xFF334155)
         : const Color(0xFFE2E8F0);
@@ -197,66 +373,335 @@ class _AdminIzinScreenState extends State<AdminIzinScreen> {
     final textSecondary = isDark
         ? const Color(0xFF94A3B8)
         : const Color(0xFF64748B);
-    final textMuted = isDark
-        ? const Color(0xFFCBD5E1)
-        : const Color(0xFF334155);
+    final bluePrimary = isDark
+        ? const Color(0xFF2563EB)
+        : const Color(0xFF0B57D0);
 
-    final filteredList = _filteredIzinList;
+    final tabs = [
+      {'key': 'menunggu', 'label': 'Menunggu ($_menungguCount)'},
+      {'key': 'disetujui', 'label': 'Disetujui ($_disetujuiCount)'},
+      {'key': 'ditolak', 'label': 'Ditolak ($_ditolakCount)'},
+    ];
 
     return Scaffold(
       backgroundColor: pageBg,
-      appBar: AppBar(
-        title: const Text(
-          'Approval Izin & Cuti',
-          style: TextStyle(fontWeight: FontWeight.bold),
-        ),
-        backgroundColor: isDark
-            ? const Color(0xFF0F172A)
-            : const Color(0xFF1E3A8A),
-        foregroundColor: Colors.white,
-        surfaceTintColor: Colors.transparent,
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.refresh_rounded),
-            tooltip: 'Muat Ulang',
-            onPressed: _loadIzinData,
-          ),
-        ],
-      ),
-      drawer: const AdminDrawer(currentRoute: '/admin/izin'),
       body: Column(
         children: [
-          _buildFilterChips(
-            isDark: isDark,
-            barBg: pageBg,
-            chipBg: cardBg,
-            borderColor: borderColor,
-            textPrimary: textPrimary,
+          Container(
+            padding: EdgeInsets.fromLTRB(
+              16,
+              MediaQuery.of(context).padding.top + 12,
+              16,
+              20,
+            ),
+            decoration: BoxDecoration(
+              color: bluePrimary,
+              borderRadius: const BorderRadius.vertical(
+                bottom: Radius.circular(24),
+              ),
+            ),
+            child: Row(
+              children: [
+                InkWell(
+                  onTap: () => Navigator.of(context).maybePop(),
+                  borderRadius: BorderRadius.circular(12),
+                  child: Container(
+                    width: 40,
+                    height: 40,
+                    decoration: BoxDecoration(
+                      color: Colors.white.withValues(alpha: 0.16),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: const Icon(
+                      Icons.chevron_left_rounded,
+                      color: Colors.white,
+                      size: 26,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                const Expanded(
+                  child: Text(
+                    'Pengajuan Izin',
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 20,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                ),
+                ElevatedButton.icon(
+                  onPressed: _openAjukanDialog,
+                  icon: const Icon(Icons.add_rounded, size: 18),
+                  label: const Text(
+                    'Ajukan',
+                    style: TextStyle(fontWeight: FontWeight.w700),
+                  ),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: Colors.white.withValues(alpha: 0.18),
+                    foregroundColor: Colors.white,
+                    elevation: 0,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          Container(
+            margin: const EdgeInsets.fromLTRB(16, 14, 16, 6),
+            padding: const EdgeInsets.all(4),
+            decoration: BoxDecoration(
+              color: isDark ? const Color(0xFF1E293B) : const Color(0xFFE8EEF7),
+              borderRadius: BorderRadius.circular(16),
+            ),
+            child: Row(
+              children: tabs.map((t) {
+                final active = _selectedTab == t['key'];
+                return Expanded(
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(12),
+                    onTap: () => setState(() => _selectedTab = t['key']!),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(vertical: 10),
+                      decoration: BoxDecoration(
+                        color: active ? cardBg : Colors.transparent,
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Center(
+                        child: Text(
+                          t['label']!,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: active ? bluePrimary : textSecondary,
+                            fontWeight: FontWeight.w700,
+                            fontSize: 12.5,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                );
+              }).toList(),
+            ),
           ),
           Expanded(
             child: _isLoading
                 ? const Center(child: CircularProgressIndicator())
                 : _errorMessage != null
-                ? _buildErrorView(isDark: isDark, textSecondary: textSecondary)
+                ? Center(
+                    child: Text(
+                      _errorMessage!,
+                      style: TextStyle(color: textSecondary),
+                    ),
+                  )
                 : RefreshIndicator(
-                    onRefresh: _loadIzinData,
-                    child: filteredList.isEmpty
-                        ? _buildEmptyView(textSecondary: textSecondary)
+                    onRefresh: _loadData,
+                    child: _filteredList.isEmpty
+                        ? ListView(
+                            children: [
+                              const SizedBox(height: 120),
+                              Center(
+                                child: Text(
+                                  'Tidak ada pengajuan pada tab ini.',
+                                  style: TextStyle(color: textSecondary),
+                                ),
+                              ),
+                            ],
+                          )
                         : ListView.separated(
-                            padding: const EdgeInsets.fromLTRB(16, 4, 16, 28),
-                            itemCount: filteredList.length,
-                            separatorBuilder: (_, __) =>
+                            padding: const EdgeInsets.fromLTRB(16, 10, 16, 24),
+                            itemCount: _filteredList.length,
+                            separatorBuilder: (_, _) =>
                                 const SizedBox(height: 12),
-                            itemBuilder: (context, index) {
-                              return _buildIzinCard(
-                                filteredList[index],
-                                isDark: isDark,
-                                cardBg: cardBg,
-                                boxBg: boxBg,
-                                borderColor: borderColor,
-                                textPrimary: textPrimary,
-                                textSecondary: textSecondary,
-                                textMuted: textMuted,
+                            itemBuilder: (_, idx) {
+                              final item = _filteredList[idx];
+                              final izinId = _extractIzinId(item);
+                              final nama = _namaKaryawan(item);
+                              final dept = _deptKaryawan(item);
+                              final jenisRaw =
+                                  (item['jenis_izin'] ?? 'Izin').toString();
+                              final jenisLabel = jenisRaw == 'dinas_luar'
+                                  ? 'Dinas Luar'
+                                  : jenisRaw.isNotEmpty
+                                      ? jenisRaw[0].toUpperCase() +
+                                            jenisRaw.substring(1).toLowerCase()
+                                      : 'Izin';
+                              final tgl1 = _formatDateField(item['tgl_mulai']);
+                              final tgl2 = _formatDateField(
+                                item['tgl_selesai'] ?? item['tgl_mulai'],
+                              );
+                              final alasan = (item['alasan'] ?? '-').toString();
+
+                              return Container(
+                                padding: const EdgeInsets.all(16),
+                                decoration: BoxDecoration(
+                                  color: cardBg,
+                                  borderRadius: BorderRadius.circular(18),
+                                  border: Border.all(color: borderColor),
+                                ),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Row(
+                                      children: [
+                                        CircleAvatar(
+                                          radius: 22,
+                                          backgroundColor: const Color(
+                                            0xFFE8F0FE,
+                                          ),
+                                          child: Text(
+                                            _initials(nama),
+                                            style: TextStyle(
+                                              color: bluePrimary,
+                                              fontWeight: FontWeight.w800,
+                                            ),
+                                          ),
+                                        ),
+                                        const SizedBox(width: 12),
+                                        Expanded(
+                                          child: Column(
+                                            crossAxisAlignment:
+                                                CrossAxisAlignment.start,
+                                            children: [
+                                              Text(
+                                                nama,
+                                                style: TextStyle(
+                                                  color: textPrimary,
+                                                  fontWeight: FontWeight.w700,
+                                                  fontSize: 15.5,
+                                                ),
+                                              ),
+                                              if (dept.isNotEmpty)
+                                                Text(
+                                                  dept,
+                                                  style: TextStyle(
+                                                    color: textSecondary,
+                                                    fontSize: 12.5,
+                                                  ),
+                                                ),
+                                            ],
+                                          ),
+                                        ),
+                                        Container(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 14,
+                                            vertical: 6,
+                                          ),
+                                          decoration: BoxDecoration(
+                                            color: const Color(0xFFE8F0FE),
+                                            borderRadius: BorderRadius.circular(
+                                              12,
+                                            ),
+                                          ),
+                                          child: Text(
+                                            jenisLabel,
+                                            style: TextStyle(
+                                              color: bluePrimary,
+                                              fontWeight: FontWeight.w700,
+                                              fontSize: 13,
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                    const SizedBox(height: 12),
+                                    Text(
+                                      tgl1 == tgl2 ? tgl1 : '$tgl1 – $tgl2',
+                                      style: TextStyle(
+                                        color: textPrimary,
+                                        fontWeight: FontWeight.w700,
+                                        fontSize: 14,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 4),
+                                    Text(
+                                      alasan,
+                                      style: TextStyle(
+                                        color: textSecondary,
+                                        fontSize: 13.5,
+                                      ),
+                                    ),
+                                    if (_selectedTab == 'menunggu') ...[
+                                      const SizedBox(height: 14),
+                                      Row(
+                                        children: [
+                                          Expanded(
+                                            child: SizedBox(
+                                              height: 44,
+                                              child: ElevatedButton(
+                                                onPressed: izinId <= 0
+                                                    ? null
+                                                    : () => _handleApproval(
+                                                          izinId,
+                                                          'ditolak',
+                                                          nama,
+                                                        ),
+                                                style: ElevatedButton.styleFrom(
+                                                  backgroundColor: const Color(
+                                                    0xFFFCE8E8,
+                                                  ),
+                                                  foregroundColor: const Color(
+                                                    0xFFD93025,
+                                                  ),
+                                                  elevation: 0,
+                                                  shape: RoundedRectangleBorder(
+                                                    borderRadius:
+                                                        BorderRadius.circular(
+                                                          12,
+                                                        ),
+                                                  ),
+                                                ),
+                                                child: const Text(
+                                                  'Tolak',
+                                                  style: TextStyle(
+                                                    fontWeight: FontWeight.w700,
+                                                  ),
+                                                ),
+                                              ),
+                                            ),
+                                          ),
+                                          const SizedBox(width: 12),
+                                          Expanded(
+                                            child: SizedBox(
+                                              height: 44,
+                                              child: ElevatedButton(
+                                                onPressed: izinId <= 0
+                                                    ? null
+                                                    : () => _handleApproval(
+                                                          izinId,
+                                                          'disetujui',
+                                                          nama,
+                                                        ),
+                                                style: ElevatedButton.styleFrom(
+                                                  backgroundColor: const Color(
+                                                    0xFF15803D,
+                                                  ),
+                                                  foregroundColor: Colors.white,
+                                                  elevation: 0,
+                                                  shape: RoundedRectangleBorder(
+                                                    borderRadius:
+                                                        BorderRadius.circular(
+                                                          12,
+                                                        ),
+                                                  ),
+                                                ),
+                                                child: const Text(
+                                                  'Setujui',
+                                                  style: TextStyle(
+                                                    fontWeight: FontWeight.w700,
+                                                  ),
+                                                ),
+                                              ),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ],
+                                  ],
+                                ),
                               );
                             },
                           ),
@@ -264,298 +709,9 @@ class _AdminIzinScreenState extends State<AdminIzinScreen> {
           ),
         ],
       ),
-      floatingActionButton: const AdminCenterFab(),
-      floatingActionButtonLocation: FloatingActionButtonLocation.centerDocked,
-      bottomNavigationBar: const AdminBottomNav(currentIndex: 2),
-    );
-  }
-
-  Widget _buildFilterChips({
-    required bool isDark,
-    required Color barBg,
-    required Color chipBg,
-    required Color borderColor,
-    required Color textPrimary,
-  }) {
-    final filters = [
-      {'key': 'pending', 'label': 'Pending'},
-      {'key': 'disetujui', 'label': 'Disetujui'},
-      {'key': 'ditolak', 'label': 'Ditolak'},
-      {'key': 'semua', 'label': 'Semua'},
-    ];
-
-    final activeColor = isDark
-        ? const Color(0xFF2563EB)
-        : const Color(0xFF1E3A8A);
-
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-      color: barBg,
-      child: SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        child: Row(
-          children: filters.map((f) {
-            final isSelected = _selectedFilter == f['key'];
-            return Padding(
-              padding: const EdgeInsets.only(right: 8),
-              child: ChoiceChip(
-                label: Text(f['label']!),
-                selected: isSelected,
-                backgroundColor: chipBg,
-                selectedColor: activeColor,
-                showCheckmark: false,
-                side: BorderSide(color: isSelected ? activeColor : borderColor),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(20),
-                ),
-                labelStyle: TextStyle(
-                  color: isSelected ? Colors.white : textPrimary,
-                  fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
-                ),
-                onSelected: (_) {
-                  setState(() {
-                    _selectedFilter = f['key']!;
-                  });
-                },
-              ),
-            );
-          }).toList(),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildIzinCard(
-    Map<String, dynamic> item, {
-    required bool isDark,
-    required Color cardBg,
-    required Color boxBg,
-    required Color borderColor,
-    required Color textPrimary,
-    required Color textSecondary,
-    required Color textMuted,
-  }) {
-    final int id = item['id'] ?? 0;
-    final String nama = (item['user']?['name'] ?? item['nama'] ?? 'Karyawan')
-        .toString();
-    final String jenis = (item['jenis_izin'] ?? item['jenis'] ?? 'Izin')
-        .toString();
-    final String tglMulai = (item['tanggal_mulai'] ?? '-').toString();
-    final String tglSelesai = (item['tanggal_selesai'] ?? '-').toString();
-    final String keterangan = (item['keterangan'] ?? item['alasan'] ?? '-')
-        .toString();
-    final String status = (item['status'] ?? 'pending')
-        .toString()
-        .toLowerCase();
-
-    final jenisColor = isDark
-        ? const Color(0xFF60A5FA)
-        : const Color(0xFF2563EB);
-
-    Color statusColor;
-    if (status == 'disetujui') {
-      statusColor = isDark ? const Color(0xFF4ADE80) : const Color(0xFF16A34A);
-    } else if (status == 'ditolak') {
-      statusColor = isDark ? const Color(0xFFF87171) : const Color(0xFFDC2626);
-    } else {
-      statusColor = isDark ? const Color(0xFFFBBF24) : const Color(0xFFD97706);
-    }
-
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: cardBg,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: borderColor),
-        boxShadow: isDark
-            ? null
-            : [
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.03),
-                  blurRadius: 6,
-                  offset: const Offset(0, 2),
-                ),
-              ],
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Expanded(
-                child: Text(
-                  nama,
-                  style: TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.bold,
-                    color: textPrimary,
-                  ),
-                ),
-              ),
-              Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 4,
-                ),
-                decoration: BoxDecoration(
-                  color: statusColor.withValues(alpha: isDark ? 0.18 : 0.12),
-                  borderRadius: BorderRadius.circular(20),
-                ),
-                child: Text(
-                  status.toUpperCase(),
-                  style: TextStyle(
-                    fontSize: 11,
-                    fontWeight: FontWeight.bold,
-                    color: statusColor,
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          Row(
-            children: [
-              Icon(Icons.category_outlined, size: 16, color: jenisColor),
-              const SizedBox(width: 6),
-              Text(
-                'Jenis: ${jenis.toUpperCase()}',
-                style: TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w600,
-                  color: jenisColor,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 4),
-          Row(
-            children: [
-              Icon(Icons.date_range_rounded, size: 16, color: textSecondary),
-              const SizedBox(width: 6),
-              Text(
-                '$tglMulai  s/d  $tglSelesai',
-                style: TextStyle(fontSize: 13, color: textMuted),
-              ),
-            ],
-          ),
-          const SizedBox(height: 10),
-          Container(
-            width: double.infinity,
-            padding: const EdgeInsets.all(10),
-            decoration: BoxDecoration(
-              color: boxBg,
-              borderRadius: BorderRadius.circular(8),
-              border: Border.all(color: borderColor),
-            ),
-            child: Text(
-              keterangan,
-              style: TextStyle(fontSize: 13, color: textMuted),
-            ),
-          ),
-          if (status == 'pending') ...[
-            const SizedBox(height: 14),
-            Row(
-              children: [
-                Expanded(
-                  child: OutlinedButton.icon(
-                    onPressed: () => _handleApproval(id, 'ditolak', nama),
-                    icon: const Icon(Icons.close_rounded, size: 18),
-                    label: const Text('Tolak'),
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor: isDark
-                          ? const Color(0xFFF87171)
-                          : const Color(0xFFDC2626),
-                      side: BorderSide(
-                        color: isDark
-                            ? const Color(0xFFF87171)
-                            : const Color(0xFFDC2626),
-                      ),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: ElevatedButton.icon(
-                    onPressed: () => _handleApproval(id, 'disetujui', nama),
-                    icon: const Icon(Icons.check_rounded, size: 18),
-                    label: const Text('Setujui'),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: const Color(0xFF16A34A),
-                      foregroundColor: Colors.white,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ],
-        ],
-      ),
-    );
-  }
-
-  Widget _buildEmptyView({required Color textSecondary}) {
-    return ListView(
-      children: [
-        SizedBox(
-          height: MediaQuery.of(context).size.height * 0.5,
-          child: Center(
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Icon(Icons.inbox_rounded, size: 52, color: textSecondary),
-                const SizedBox(height: 12),
-                Text(
-                  'Tidak ada pengajuan izin pada kategori ini.',
-                  style: TextStyle(color: textSecondary, fontSize: 14),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildErrorView({required bool isDark, required Color textSecondary}) {
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(24),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(
-              Icons.error_outline_rounded,
-              size: 56,
-              color: isDark ? const Color(0xFFF87171) : Colors.red,
-            ),
-            const SizedBox(height: 12),
-            Text(
-              _errorMessage!,
-              textAlign: TextAlign.center,
-              style: TextStyle(color: textSecondary),
-            ),
-            const SizedBox(height: 16),
-            ElevatedButton.icon(
-              onPressed: _loadIzinData,
-              icon: const Icon(Icons.refresh),
-              label: const Text('Coba Lagi'),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: isDark
-                    ? const Color(0xFF2563EB)
-                    : const Color(0xFF1E3A8A),
-                foregroundColor: Colors.white,
-              ),
-            ),
-          ],
-        ),
+      bottomNavigationBar: AdminBottomNav(
+        currentIndex: widget.bottomNavIndex,
+        notifCount: _menungguCount,
       ),
     );
   }

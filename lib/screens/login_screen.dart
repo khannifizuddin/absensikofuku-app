@@ -108,12 +108,12 @@ class _LoginScreenState extends State<LoginScreen> {
       backgroundColor: pageBg,
       body: SingleChildScrollView(
         child: SizedBox(
-          height: screenHeight < 640 ? 640 : screenHeight,
+          height: screenHeight < 660 ? 660 : screenHeight,
           child: Stack(
             children: [
-              // 1. Header Gradasi Biru Profesional
+              // 1. Header Gradasi Biru TAMS
               Container(
-                height: screenHeight * 0.44,
+                height: screenHeight * 0.45,
                 width: double.infinity,
                 decoration: BoxDecoration(
                   gradient: LinearGradient(
@@ -121,20 +121,19 @@ class _LoginScreenState extends State<LoginScreen> {
                     end: Alignment.bottomRight,
                     colors: isDark
                         ? const [
-                            Color(0xFF071933),
-                            Color(0xFF0F3B78),
+                            Color(0xFF06162E),
+                            Color(0xFF0E3978),
                             Color(0xFF1D4ED8),
                           ]
                         : const [
-                            Color(0xFF0D2B52), // Deep Navy Blue
-                            Color(0xFF1557B0), // Corporate Royal Blue
-                            Color(0xFF2176E5), // Vibrant Azure Blue
+                            Color(0xFF0B2A58),
+                            Color(0xFF1254B5),
+                            Color(0xFF2176E5),
                           ],
                   ),
                 ),
                 child: Stack(
                   children: [
-                    // Ornamen lingkaran halus di latar belakang
                     Positioned(
                       top: -50,
                       right: -40,
@@ -148,7 +147,7 @@ class _LoginScreenState extends State<LoginScreen> {
                       ),
                     ),
                     Positioned(
-                      bottom: 40,
+                      bottom: 36,
                       left: -60,
                       child: Container(
                         width: 160,
@@ -159,36 +158,11 @@ class _LoginScreenState extends State<LoginScreen> {
                         ),
                       ),
                     ),
-                    // Logo Jam + Centang, Judul & Tagline
                     SafeArea(
                       child: Center(
                         child: Padding(
-                          padding: const EdgeInsets.only(bottom: 28),
-                          child: Column(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              _buildLogoBadge(isDark: isDark),
-                              const SizedBox(height: 14),
-                              const Text(
-                                'Absensi',
-                                style: TextStyle(
-                                  fontSize: 30,
-                                  fontWeight: FontWeight.w700,
-                                  color: Colors.white,
-                                  letterSpacing: 0.5,
-                                ),
-                              ),
-                              const SizedBox(height: 6),
-                              Text(
-                                'Terintegrasi • Akurat • Efisien',
-                                style: TextStyle(
-                                  fontSize: 13.5,
-                                  color: Colors.white.withValues(alpha: 0.9),
-                                  letterSpacing: 0.3,
-                                ),
-                              ),
-                            ],
-                          ),
+                          padding: const EdgeInsets.only(bottom: 24),
+                          child: const _TamsBrandHeader(),
                         ),
                       ),
                     ),
@@ -196,11 +170,11 @@ class _LoginScreenState extends State<LoginScreen> {
                 ),
               ),
 
-              // 2. Kartu Form dengan Sudut Atas Membulat
+              // 2. Kartu Form Putih Sudut Atas Membulat
               Align(
                 alignment: Alignment.bottomCenter,
                 child: Container(
-                  height: screenHeight * 0.62,
+                  height: screenHeight * 0.61,
                   width: double.infinity,
                   decoration: BoxDecoration(
                     color: cardBg,
@@ -365,53 +339,6 @@ class _LoginScreenState extends State<LoginScreen> {
     );
   }
 
-  /// Ikon jam putih dengan badge centang biru di kanan bawah
-  Widget _buildLogoBadge({required bool isDark}) {
-    return SizedBox(
-      width: 78,
-      height: 78,
-      child: Stack(
-        alignment: Alignment.center,
-        children: [
-          Container(
-            width: 72,
-            height: 72,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              color: Colors.white.withValues(alpha: 0.14),
-              border: Border.all(color: Colors.white, width: 3.5),
-            ),
-            child: const Icon(
-              Icons.access_time_rounded,
-              color: Colors.white,
-              size: 40,
-            ),
-          ),
-          Positioned(
-            right: 2,
-            bottom: 2,
-            child: Container(
-              width: 26,
-              height: 26,
-              decoration: BoxDecoration(
-                color: isDark
-                    ? const Color(0xFF2563EB)
-                    : const Color(0xFF2176E5),
-                shape: BoxShape.circle,
-                border: Border.all(color: Colors.white, width: 2.2),
-              ),
-              child: const Icon(
-                Icons.check_rounded,
-                color: Colors.white,
-                size: 15,
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
   Widget _buildInputField({
     required TextEditingController controller,
     required String hintText,
@@ -455,4 +382,168 @@ class _LoginScreenState extends State<LoginScreen> {
       ),
     );
   }
+}
+
+class _TamsBrandHeader extends StatelessWidget {
+  const _TamsBrandHeader();
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        SizedBox(
+          width: 140,
+          height: 82,
+          child: CustomPaint(painter: _TamsEmblemPainter()),
+        ),
+        const SizedBox(height: 4),
+        const Text(
+          'TAMS',
+          textAlign: TextAlign.center,
+          style: TextStyle(
+            fontSize: 34,
+            fontWeight: FontWeight.w900,
+            color: Colors.white,
+            letterSpacing: 1.5,
+            height: 1.05,
+          ),
+        ),
+        const SizedBox(height: 6),
+        Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 16,
+              height: 1.2,
+              color: Colors.white.withValues(alpha: 0.72),
+            ),
+            const SizedBox(width: 6),
+            Text(
+              'TTEC Attendance Management System',
+              style: TextStyle(
+                fontSize: 10.5,
+                fontStyle: FontStyle.italic,
+                fontWeight: FontWeight.w500,
+                color: Colors.white.withValues(alpha: 0.92),
+                letterSpacing: 0.2,
+              ),
+            ),
+            const SizedBox(width: 6),
+            Container(
+              width: 16,
+              height: 1.2,
+              color: Colors.white.withValues(alpha: 0.72),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+class _TamsEmblemPainter extends CustomPainter {
+  @override
+  void paint(Canvas canvas, Size size) {
+    // Pusatkan seluruh komposisi emblem (orang + jam + swoosh) tepat di tengah kanvas
+    final cx = size.width * 0.5;
+    final cy = size.height * 0.52;
+
+    final whitePaint = Paint()
+      ..color = Colors.white
+      ..style = PaintingStyle.fill;
+
+    final whiteStroke = Paint()
+      ..color = Colors.white
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 3.8
+      ..strokeCap = StrokeCap.round;
+
+    // 1. Lingkaran jam putih di sisi kanan-tengah emblem
+    final clockCenter = Offset(cx + 12, cy - 8);
+    const clockRadius = 22.5;
+
+    canvas.drawArc(
+      Rect.fromCircle(center: clockCenter, radius: clockRadius),
+      -1.05,
+      4.45,
+      false,
+      whiteStroke,
+    );
+
+    // Tanda jarum jam & centang putih di dalam jam
+    canvas.drawLine(
+      Offset(clockCenter.dx, clockCenter.dy - 14),
+      Offset(clockCenter.dx, clockCenter.dy - 8.5),
+      Paint()
+        ..color = Colors.white
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2.8
+        ..strokeCap = StrokeCap.round,
+    );
+    canvas.drawLine(
+      Offset(clockCenter.dx + 9.5, clockCenter.dy + 2.5),
+      Offset(clockCenter.dx + 14.5, clockCenter.dy + 2.5),
+      Paint()
+        ..color = Colors.white
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2.8
+        ..strokeCap = StrokeCap.round,
+    );
+
+    final checkPath = Path()
+      ..moveTo(clockCenter.dx - 9.5, clockCenter.dy - 0.5)
+      ..lineTo(clockCenter.dx - 2.5, clockCenter.dy + 6.5)
+      ..lineTo(clockCenter.dx + 9.5, clockCenter.dy - 6.5);
+    canvas.drawPath(
+      checkPath,
+      Paint()
+        ..color = Colors.white
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 3.8
+        ..strokeCap = StrokeCap.round
+        ..strokeJoin = StrokeJoin.round,
+    );
+
+    // 2. Siluet dua orang putih di sisi kiri-tengah emblem
+    final backHead = Offset(cx - 23, cy - 8);
+    canvas.drawCircle(backHead, 7.2, whitePaint);
+    canvas.drawArc(
+      Rect.fromCenter(center: Offset(cx - 23, cy + 12), width: 22, height: 19),
+      3.14,
+      3.14,
+      true,
+      whitePaint,
+    );
+
+    // Pemisah tipis agar orang depan terlihat jelas di atas orang belakang
+    final gapPaint = Paint()
+      ..color = const Color(0xFF1557B0)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2.6;
+
+    final frontHead = Offset(cx - 8, cy - 4.5);
+    final frontShoulderRect = Rect.fromCenter(
+      center: Offset(cx - 8, cy + 15.5),
+      width: 24,
+      height: 20,
+    );
+
+    canvas.drawCircle(frontHead, 8.3, gapPaint);
+    canvas.drawArc(frontShoulderRect, 3.14, 3.14, true, gapPaint);
+    canvas.drawCircle(frontHead, 7.3, whitePaint);
+    canvas.drawArc(frontShoulderRect, 3.14, 3.14, true, whitePaint);
+
+    // 3. Lengkungan swoosh putih di bawah emblem, terpusat terhadap cx
+    final swooshPath = Path()
+      ..moveTo(cx - 48, cy + 20)
+      ..quadraticBezierTo(cx - 4, cy + 33, cx + 48, cy + 4)
+      ..quadraticBezierTo(cx + 4, cy + 23, cx - 44, cy + 13)
+      ..close();
+
+    canvas.drawPath(swooshPath, whitePaint);
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }

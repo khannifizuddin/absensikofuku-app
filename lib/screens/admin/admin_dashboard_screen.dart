@@ -8,6 +8,11 @@ import 'admin_absensi_screen.dart';
 import 'admin_izin_screen.dart';
 import 'admin_karyawan_screen.dart';
 import 'admin_lokasi_screen.dart';
+import 'admin_departemen_screen.dart';
+import 'admin_jadwal_kerja_screen.dart';
+import 'admin_laporan_screen.dart';
+import 'admin_manajemen_user_screen.dart';
+import 'admin_rekap_absensi_screen.dart';
 
 class AdminDashboardScreen extends StatefulWidget {
   const AdminDashboardScreen({super.key});
@@ -17,17 +22,34 @@ class AdminDashboardScreen extends StatefulWidget {
 }
 
 class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
+  final GlobalKey<ScaffoldState> _scaffoldKey = GlobalKey<ScaffoldState>();
+
   bool _isLoading = true;
   String? _errorMessage;
-  Map<String, dynamic> _stats = {};
+  Map<String, dynamic> _stats = <String, dynamic>{};
   List<dynamic> _recentAbsensi = [];
+  List<dynamic> _todayAbsensi = [];
+  int _pendingIzinCount = 0;
   String _selectedPeriod = 'Bulan Ini';
   bool _showAllMenus = false;
+  final int _bottomNavIndex = 0;
 
   @override
   void initState() {
     super.initState();
     _loadDashboardData();
+  }
+
+  List<dynamic> _extractListFromResponse(dynamic raw) {
+    if (raw is List) return raw;
+    if (raw is Map) {
+      final inner = raw['data'];
+      if (inner is List) return inner;
+      if (inner is Map && inner['data'] is List) {
+        return inner['data'] as List;
+      }
+    }
+    return const [];
   }
 
   Future<void> _loadDashboardData() async {
@@ -39,6 +61,26 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
     try {
       final statsRes = await AdminService.getDashboardStats();
       final absensiRes = await AdminService.getAbsensiTerbaru();
+      List<dynamic> todayList = const [];
+      try {
+        final todayRes = await AdminService.getAbsensi(tanggal: _todayYmd());
+        todayList = _extractListFromResponse(todayRes);
+      } catch (_) {}
+
+      final parsedRecent = _extractListFromResponse(absensiRes);
+      final effectiveRecent = parsedRecent.isNotEmpty
+          ? parsedRecent
+          : todayList;
+
+      int pendingIzin = 0;
+      try {
+        final izinRes = await AdminService.getAllIzin();
+        final izinList = _extractListFromResponse(izinRes);
+        pendingIzin = izinList.whereType<Map>().where((e) {
+          final st = (e['status'] ?? 'pending').toString().toLowerCase().trim();
+          return st == 'pending' || st == 'menunggu';
+        }).length;
+      } catch (_) {}
 
       if (!mounted) return;
       setState(() {
@@ -47,7 +89,9 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
             : statsRes['data'] is Map
             ? Map<String, dynamic>.from(statsRes['data'] as Map)
             : <String, dynamic>{};
-        _recentAbsensi = absensiRes;
+        _recentAbsensi = effectiveRecent;
+        _todayAbsensi = todayList;
+        _pendingIzinCount = pendingIzin;
         _isLoading = false;
       });
     } catch (e) {
@@ -65,6 +109,45 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
     if (value is num) return value.toInt();
     return int.tryParse(value.toString().replaceAll(RegExp(r'[^0-9-]'), '')) ??
         0;
+  }
+
+  String _todayYmd() {
+    final now = DateTime.now();
+    return '${now.year.toString().padLeft(4, '0')}-'
+        '${now.month.toString().padLeft(2, '0')}-'
+        '${now.day.toString().padLeft(2, '0')}';
+  }
+
+  String? _extractYmd(dynamic raw) {
+    final s = (raw ?? '').toString().trim();
+    if (s.isEmpty) return null;
+    final parsed = DateTime.tryParse(s);
+    if (parsed != null) {
+      final local = parsed.toLocal();
+      return '${local.year.toString().padLeft(4, '0')}-'
+          '${local.month.toString().padLeft(2, '0')}-'
+          '${local.day.toString().padLeft(2, '0')}';
+    }
+    final m = RegExp(r'^(\d{4}-\d{2}-\d{2})').firstMatch(s);
+    return m?.group(1);
+  }
+
+  List<Map<String, dynamic>> _todayAbsensiItems() {
+    final today = _todayYmd();
+    final source = _todayAbsensi.isNotEmpty ? _todayAbsensi : _recentAbsensi;
+    return source
+        .whereType<Map>()
+        .map((e) => Map<String, dynamic>.from(e))
+        .where((item) {
+          final d = _extractYmd(
+            item['tanggal'] ??
+                item['date'] ??
+                item['created_at'] ??
+                item['waktu'],
+          );
+          return d == null || d == today;
+        })
+        .toList();
   }
 
   bool _isTerlambatItem(Map<String, dynamic> item) {
@@ -102,35 +185,30 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
   }
 
   String _itemIdentityKey(Map<String, dynamic> item) {
-    final uid =
-        (item['pengguna_id'] ??
-                item['user_id'] ??
-                item['pengguna']?['user_id'] ??
-                item['pengguna']?['id'] ??
-                item['user']?['user_id'] ??
-                item['user']?['id'] ??
-                item['profil']?['nama_lengkap'] ??
-                item['nama_lengkap'] ??
-                item['nama'] ??
-                '')
-            .toString()
-            .trim()
-            .toLowerCase();
-    return uid;
+    return (item['pengguna_id'] ??
+            item['user_id'] ??
+            item['pengguna']?['user_id'] ??
+            item['pengguna']?['id'] ??
+            item['user']?['user_id'] ??
+            item['user']?['id'] ??
+            item['profil']?['nama_lengkap'] ??
+            item['nama_lengkap'] ??
+            item['nama'] ??
+            '')
+        .toString()
+        .trim()
+        .toLowerCase();
   }
 
   int _countUniqueByCondition(
-    List<dynamic> source,
+    List<Map<String, dynamic>> source,
     bool Function(Map<String, dynamic>) predicate,
   ) {
     final seen = <String>{};
     int count = 0;
 
-    for (final raw in source) {
-      if (raw is! Map) continue;
-      final item = Map<String, dynamic>.from(raw);
+    for (final item in source) {
       if (!predicate(item)) continue;
-
       final key = _itemIdentityKey(item);
       if (key.isNotEmpty) {
         if (!seen.add(key)) continue;
@@ -141,31 +219,37 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
     return count;
   }
 
-  int _getHadirTermasukTerlambat() {
-    final hadirFromStats = _toInt(
-      _stats['hadir_hari_ini'] ?? _stats['hadir'] ?? 0,
-    );
-    final telatFromStats = _toInt(_stats['terlambat'] ?? 0);
-    final statsCombined = hadirFromStats + telatFromStats;
-
-    final listCombined = _countUniqueByCondition(
-      _recentAbsensi,
-      _isHadirOrTerlambatItem,
-    );
-
-    if (statsCombined > 0 && listCombined > 0) {
-      return statsCombined > listCombined ? statsCombined : listCombined;
+  int _getTerlambatCount() {
+    final todayList = _todayAbsensiItems();
+    if (todayList.isNotEmpty) {
+      return _countUniqueByCondition(todayList, _isTerlambatItem);
     }
-    return statsCombined > 0 ? statsCombined : listCombined;
+    return _toInt(_stats['terlambat'] ?? 0);
   }
 
-  int _getTerlambatCount() {
-    final telatFromStats = _toInt(_stats['terlambat'] ?? 0);
-    final telatFromList = _countUniqueByCondition(
-      _recentAbsensi,
-      _isTerlambatItem,
+  int _getHadirOnlyCount() {
+    final todayList = _todayAbsensiItems();
+    if (todayList.isNotEmpty) {
+      return _countUniqueByCondition(
+        todayList,
+        (item) => _isHadirOrTerlambatItem(item) && !_isTerlambatItem(item),
+      );
+    }
+    return _toInt(_stats['hadir_saja'] ?? _stats['hadir'] ?? 0);
+  }
+
+  int _getHadirTermasukTerlambat() {
+    final todayList = _todayAbsensiItems();
+    if (todayList.isNotEmpty) {
+      return _countUniqueByCondition(todayList, _isHadirOrTerlambatItem);
+    }
+    return _getHadirOnlyCount() + _getTerlambatCount();
+  }
+
+  int _getNotifBadgeCount() {
+    return _toInt(
+      _stats['notifikasi_count'] ?? _stats['izin_pending'] ?? _pendingIzinCount,
     );
-    return telatFromStats > 0 ? telatFromStats : telatFromList;
   }
 
   String _formatRibuan(int number) {
@@ -230,14 +314,20 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
     return '${parts[0][0]}${parts[1][0]}'.toUpperCase();
   }
 
+  Future<void> _pushFromDashboard(Widget page) async {
+    await Navigator.push(context, MaterialPageRoute(builder: (_) => page));
+    if (!mounted) return;
+    if (_bottomNavIndex == 0) {
+      _loadDashboardData();
+    }
+  }
+
   void _openAbsensiHariIni({String status = 'Hadir'}) {
-    Navigator.push(
-      context,
-      MaterialPageRoute(
-        builder: (_) => AdminAbsensiScreen(
-          initialStatus: status,
-          initialDate: DateTime.now(),
-        ),
+    _pushFromDashboard(
+      AdminAbsensiScreen(
+        initialStatus: status,
+        initialDate: DateTime.now(),
+        bottomNavIndex: 0,
       ),
     );
   }
@@ -261,6 +351,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
         : const Color(0xFF1565D8);
 
     return Scaffold(
+      key: _scaffoldKey,
       backgroundColor: pageBg,
       drawer: const AdminDrawer(currentRoute: 'dashboard'),
       body: _isLoading
@@ -271,7 +362,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
               onRefresh: _loadDashboardData,
               child: SingleChildScrollView(
                 physics: const AlwaysScrollableScrollPhysics(),
-                padding: const EdgeInsets.only(bottom: 96),
+                padding: const EdgeInsets.only(bottom: 24),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -322,11 +413,8 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                             actionLabel: 'Lihat Semua >',
                             accentBlue: accentBlue,
                             textPrimary: textPrimary,
-                            onActionTap: () => Navigator.push(
-                              context,
-                              MaterialPageRoute(
-                                builder: (_) => const AdminIzinScreen(),
-                              ),
+                            onActionTap: () => _pushFromDashboard(
+                              const AdminIzinScreen(bottomNavIndex: 0),
                             ),
                           ),
                           const SizedBox(height: 12),
@@ -345,17 +433,16 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                 ),
               ),
             ),
-      floatingActionButton: const AdminCenterFab(),
-      floatingActionButtonLocation: FloatingActionButtonLocation.centerDocked,
-      bottomNavigationBar: const AdminBottomNav(currentIndex: 0),
+      bottomNavigationBar: AdminBottomNav(
+        currentIndex: _bottomNavIndex,
+        notifCount: _getNotifBadgeCount(),
+      ),
     );
   }
 
   Widget _buildTopHeroSection(BuildContext context, {required bool isDark}) {
     final topPad = MediaQuery.of(context).padding.top;
-    final pendingBadge = _toInt(
-      _stats['notifikasi_count'] ?? _stats['izin_pending'] ?? 13,
-    );
+    final pendingBadge = _getNotifBadgeCount();
 
     return Container(
       width: double.infinity,
@@ -540,9 +627,9 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
     );
     final hadirHariIni = _getHadirTermasukTerlambat();
     final terlambat = _getTerlambatCount();
-    final belumHadir = _stats['belum_hadir'] != null
-        ? _toInt(_stats['belum_hadir'])
-        : (totalKaryawan > hadirHariIni ? totalKaryawan - hadirHariIni : 0);
+    final belumHadir = totalKaryawan > 0
+        ? (totalKaryawan - hadirHariIni).clamp(0, totalKaryawan)
+        : _toInt(_stats['belum_hadir'] ?? 0);
 
     Widget metricCard({
       required int count,
@@ -636,10 +723,8 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
           tintBg: const Color(0xFFEEF4FF),
           borderTint: const Color(0xFFDCE8FF),
           badgeBg: isDark ? const Color(0xFF172554) : const Color(0xFFDCE8FF),
-          onTap: () => Navigator.push(
-            context,
-            MaterialPageRoute(builder: (_) => const AdminKaryawanScreen()),
-          ),
+          onTap: () =>
+              _pushFromDashboard(const AdminKaryawanScreen(bottomNavIndex: 0)),
         ),
         metricCard(
           count: hadirHariIni,
@@ -874,42 +959,45 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
       _MainMenuItem(
         label: 'Data\nKaryawan',
         icon: Icons.groups_rounded,
-        page: const AdminKaryawanScreen(),
+        page: const AdminKaryawanScreen(bottomNavIndex: 0),
       ),
       _MainMenuItem(
         label: 'Data\nAbsensi',
         icon: Icons.event_available_rounded,
-        page: AdminAbsensiScreen(initialDate: DateTime.now()),
+        page: AdminAbsensiScreen(
+          initialDate: DateTime.now(),
+          bottomNavIndex: 0,
+        ),
       ),
       _MainMenuItem(
         label: 'Rekap\nAbsensi',
         icon: Icons.bar_chart_rounded,
-        page: AdminAbsensiScreen(initialDate: DateTime.now()),
+        page: const AdminRekapAbsensiScreen(bottomNavIndex: 0),
       ),
       _MainMenuItem(
         label: 'Jadwal\nKerja',
         icon: Icons.calendar_month_rounded,
-        page: const AdminLokasiScreen(),
+        page: const AdminJadwalKerjaScreen(bottomNavIndex: 0),
       ),
       _MainMenuItem(
         label: 'Manajemen\nUser',
         icon: Icons.settings_suggest_rounded,
-        page: const AdminKaryawanScreen(),
+        page: const AdminManajemenUserScreen(bottomNavIndex: 0),
       ),
       _MainMenuItem(
         label: 'Pengajuan\nIzin',
         icon: Icons.description_rounded,
-        page: const AdminIzinScreen(),
+        page: const AdminIzinScreen(bottomNavIndex: 0),
       ),
       _MainMenuItem(
         label: 'Departemen',
         icon: Icons.apartment_rounded,
-        page: const AdminKaryawanScreen(),
+        page: const AdminDepartemenScreen(bottomNavIndex: 0),
       ),
       _MainMenuItem(
         label: 'Laporan',
         icon: Icons.insights_rounded,
-        page: const AdminLokasiScreen(),
+        page: const AdminLaporanScreen(bottomNavIndex: 0),
       ),
     ];
 
@@ -932,10 +1020,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
         final item = visibleMenus[index];
         return InkWell(
           borderRadius: BorderRadius.circular(14),
-          onTap: () => Navigator.push(
-            context,
-            MaterialPageRoute(builder: (_) => item.page),
-          ),
+          onTap: () => _pushFromDashboard(item.page),
           child: Container(
             padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
             decoration: BoxDecoration(
@@ -1014,20 +1099,39 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
         final item = raw is Map
             ? Map<String, dynamic>.from(raw)
             : <String, dynamic>{};
-        final nama =
-            (item['user']?['name'] ??
-                    item['nama'] ??
-                    item['nama_lengkap'] ??
-                    'Karyawan')
-                .toString();
-        final dept =
-            (item['departemen'] ??
-                    item['user']?['departemen'] ??
-                    item['divisi'] ??
-                    'Logistic')
-                .toString();
-        final jam = (item['jam_masuk'] ?? item['waktu'] ?? '07:15').toString();
-        final statusRaw = (item['status'] ?? 'Hadir').toString();
+        final namaRaw =
+            item['pengguna']?['profil']?['nama_lengkap'] ??
+            item['profil']?['nama_lengkap'] ??
+            item['user']?['name'] ??
+            item['nama_lengkap'] ??
+            item['nama'] ??
+            item['nama_pengguna'];
+        final namaStr = (namaRaw ?? '').toString().trim();
+        final nama = namaStr.isNotEmpty ? namaStr : 'Karyawan';
+
+        final deptRaw =
+            item['pengguna']?['profil']?['departemen'] ??
+            item['profil']?['departemen'] ??
+            item['departemen'] ??
+            item['user']?['departemen'] ??
+            item['divisi'];
+        final deptStr = deptRaw is Map
+            ? (deptRaw['nama'] ?? deptRaw['nama_departemen'] ?? '')
+                  .toString()
+                  .trim()
+            : (deptRaw ?? '').toString().trim();
+        final dept = deptStr.isNotEmpty ? deptStr : 'Umum';
+
+        final jamRaw =
+            (item['jam_masuk'] ?? item['check_in'] ?? item['waktu'] ?? '')
+                .toString()
+                .trim();
+        final jamMatch = RegExp(r'(\d{1,2}):(\d{2})').firstMatch(jamRaw);
+        final jam = jamMatch != null
+            ? '${jamMatch.group(1)!.padLeft(2, '0')}:${jamMatch.group(2)}'
+            : '--:--';
+        final statusRaw =
+            (item['status_kehadiran'] ?? item['status'] ?? 'Hadir').toString();
 
         final isLate = _isTerlambatItem(item);
         final badgeBg = isLate

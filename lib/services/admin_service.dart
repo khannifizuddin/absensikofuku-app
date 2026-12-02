@@ -285,6 +285,29 @@ class AdminService {
     };
   }
 
+  static Future<AdminResult> createMaster(
+    String endpoint,
+    AdminResult payload,
+  ) => simpanMaster(endpoint, payload);
+
+  static Future<AdminResult> updateMaster(
+    String endpoint,
+    AdminResult payload,
+  ) async {
+    final res = await http.put(
+      Uri.parse('${ApiConfig.baseUrl}/admin/$endpoint'),
+      headers: await AuthService.authHeaders(),
+      body: jsonEncode(payload),
+    );
+    final body = res.body.isNotEmpty
+        ? jsonDecode(res.body) as AdminResult
+        : <String, dynamic>{};
+    return {
+      'success': res.statusCode == 200 || res.statusCode == 201,
+      'message': body['message'] ?? 'Data berhasil diperbarui.',
+    };
+  }
+
   static Future<AdminResult> hapusMaster(String endpoint, int id) async {
     final res = await http.delete(
       Uri.parse('${ApiConfig.baseUrl}/admin/$endpoint/$id'),
